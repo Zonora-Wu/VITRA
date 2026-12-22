@@ -1,0 +1,22 @@
+{
+  "VITRA": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"Antigravity\" working"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"Antigravity\" working"
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"Antigravity\" done"
+      }
+    ]
+  }
+}

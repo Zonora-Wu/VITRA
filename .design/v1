@@ -1,0 +1,8 @@
+System.InvalidOperationException: 使用“TriggerCollection”之后(密封)，无法对其进行修改。
+   在 System.Windows.TriggerCollection.CheckSealed()
+   在 System.Windows.TriggerCollection.InsertItem(Int32 index, TriggerBase item)
+   在 ControlCenter.ActionButton(String title, Action action, Boolean selected)
+   在 ControlCenter.Navigation()
+   在 ControlCenter.DrawUI()
+   在 ControlCenter..ctor(Boolean test)
+   在 Program.Main(String[] args)

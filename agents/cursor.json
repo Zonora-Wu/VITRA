@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"Cursor\" idle"
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"Cursor\" working"
+      }
+    ],
+    "afterAgentThought": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"Cursor\" working"
+      }
+    ],
+    "stop": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"Cursor\" done"
+      }
+    ]
+  }
+}

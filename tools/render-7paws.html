@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8">
+<style>#stage{width:384px;height:320px}.zzz{display:none}</style>
+<div id="stage"></div><pre id="result"></pre>
+<script src="../third_party/7paws/public/vendor/three.min.js"></script>
+<script src="../third_party/7paws/public/vendor/7paws.js"></script>
+<script>
+try {
+  let frame, time=100;
+  const interval=window.setInterval;
+  window.setInterval=(fn,ms)=>ms===33?(frame=fn,0):interval(fn,ms);
+  Object.defineProperty(performance,'now',{value:()=>time});
+  const cat=createCat(stage,{coat:'orange-white',manualRender:true,win7Capture:true,pixelRatio:1,idleActions:false});
+  cat.setOptions({followKeys:true,showKeyLabels:false});
+  const sheet=document.createElement('canvas');
+  sheet.width=384*6; sheet.height=320*7;
+  const ctx=sheet.getContext('2d');
+  function advance(steps){for(let i=0;i<steps;i++){time+=40;frame();}}
+  for(let pose=0;pose<4;pose++) {
+    cat.clear(); advance(10);
+    if(pose===3){cat.fastForwardToSleep();advance(30);}
+    for(let i=0;i<6;i++) {
+      if((pose===1||pose===2)&&i===0)cat.setInput(new Set([pose===1?'KeyF':'KeyJ']),new Set());
+      if(i===3)cat.setInput(new Set(),new Set());
+      advance(pose===1||pose===2?1:3);
+      ctx.drawImage(stage.querySelector('canvas'),384*i,320*pose);
+    }
+  }
+  cat.clear();
+  cat.setOptions({showMouse:true});
+  for(let y=0;y<3;y++) for(let x=0;x<3;x++) {
+    cat.setPointerNdc((x-1)*1.3,(y-1)*1.3);
+    cat.mouseMoved(); advance(15);
+    for(let i=0;i<2;i++) {
+      cat.mouseMoved();advance(3);
+      ctx.drawImage(stage.querySelector('canvas'),384*(x*2+i),320*(4+y));
+    }
+  }
+  result.textContent=sheet.toDataURL('image/png');
+  cat.destroy();
+} catch(e){result.textContent=String(e)+' '+e.stack;}
+</script>

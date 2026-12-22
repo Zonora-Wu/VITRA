@@ -1,0 +1,33 @@
+﻿VITRA 智能栏  /  Agent 联动
+
+打开智能栏和 Agent 联动。点击图标查看详情，双击切换到可定位的应用窗口。中间区域滚轮可暂时切换回原模块。
+独立应用按当前 Windows 会话检测。VS Code 扩展按当前窗口日志中的激活事件识别。只有终端进程时可能无法切换窗口。通用应用可以在设置中选择 .exe。
+额度是应用最近一次提供的快照。“已打开”只表示检测到应用或扩展。“空闲”表示当前未发现正在执行的任务。未提供的字段自动隐藏，隐私模式隐藏模型、额度及内容。
+
+自动读取
+Codex    本地会话中的模型、执行状态、可用额度与重置时间。
+Claude Code    依据活动会话 PID 匹配本地项目记录，识别模型和最近的任务状态。
+OpenCode    只读查询兼容版本的本地 SQLite 消息表，显示最近一次回复的模型、费用和 Token 数。不同数据结构会跳过读取。
+GitHub Copilot、Cursor、Antigravity、Gemini Code Assist    识别进程或 VS Code 扩展。若客户端不提供额度，默认仅显示名称与状态。
+
+可选的客户端事件接入
+示例使用当前安装路径 D:/project/VITRA/VITRA.exe。迁移项目时请同步更新。先检查示例，按客户端版本合并，不覆盖原有配置。VITRA 不会自动写入第三方设置。
+• claude.json    将需要的部分合并至 ~/.claude/settings.json。statusLine 用来提供两个额度窗口。若已有状态行，把原始 JSON 同时传给 VITRA.exe agent "Claude Code"，保留原状态行的输出。可独立使用 hooks 部分。
+• copilot.json    VS Code 的 GitHub Copilot 项目级 .github/hooks/vitra.json。只在信任的工作区启用。
+• cursor.json    合并至 ~/.cursor/hooks.json。通过会话、思考、工具完成及停止事件更新状态。
+• antigravity.json    合并至 ~/.gemini/config/hooks.json，使用支持 PreInvocation、PostToolUse、Stop 的版本。
+• vitra-opencode.mjs    支持 OpenCode 插件的版本可将其作为 vitra.js 放进 ~/.config/opencode/plugins/。费用来自最后一次回复。
+• Gemini Code Assist    检测 VS Code 扩展。暂未找到可自动提供个人剩余请求数的公开本地接口。
+事件和额度是两种数据。仅配置任务 Hook 不代表能取得账户余额。
+
+本地数据接口（供已有插件或数据提供方调用）
+VITRA 运行且智能栏启用时调用 VITRA.exe agent "应用名称" [状态]，通过标准输入传入单个 UTF-8 JSON 对象后关闭输入。无数据请发送 {}。省略状态只更新字段。状态可用 start、working、run、edit、wait、done、fail、idle。
+所有应用支持 model。各应用还识别以下字段，金额使用美元，百分比为 0 到 100，reset 为 Unix 秒。
+Claude Code    原生 statusLine JSON，或 five、week（剩余百分比）、fiveReset、weekReset、context
+GitHub Copilot    plan、credits（剩余）、limit、spent、reset
+Cursor    plan、balance、extra、reset
+Antigravity    remaining、credits、reset
+Gemini Code Assist    requests（今日剩余）、total、reset
+OpenCode    provider、cost、context
+其他应用    remaining、credits、reset，应用名称与进程名一致（不含 .exe）
+仅处理当前会话中的本地事件。没有网络监听，不保存历史统计，不需要传入任何口令、密钥或访问令牌。请避免把敏感信息写入模型名等展示字段。

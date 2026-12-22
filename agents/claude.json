@@ -1,0 +1,48 @@
+{
+  "statusLine": {
+    "type": "command",
+    "command": "D:/project/VITRA/VITRA.exe agent \"Claude Code\""
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:/project/VITRA/VITRA.exe agent \"Claude Code\" start"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:/project/VITRA/VITRA.exe agent \"Claude Code\" working"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:/project/VITRA/VITRA.exe agent \"Claude Code\" wait"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "D:/project/VITRA/VITRA.exe agent \"Claude Code\" done"
+          }
+        ]
+      }
+    ]
+  }
+}

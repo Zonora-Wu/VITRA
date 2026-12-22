@@ -1,0 +1,6 @@
+System.ArgumentOutOfRangeException: 无法找到与此错误代码关联的文本。
+
+无法找到与此错误代码关联的文本。
+
+   在 Windows.UI.Composition.Compositor.CreateEffectFactory(IGraphicsEffect graphicsEffect, IEnumerable`1 animatableProperties)
+   在 WallpaperBlur.Start(Rectangle area, Int32 amount)

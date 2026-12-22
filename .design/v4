@@ -1,0 +1,6 @@
+System.Exception: lighting dropdown
+   在 ControlCenter.<Verify>b__236(Boolean result, String name)
+   在 ControlCenter.VerifyAppearance(Action`2 assert, String file)
+   在 ControlCenter.VerifyEditors(Action`2 assert, String file)
+   在 ControlCenter.Verify(String file)
+   在 Program.Main(String[] args)

@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"GitHub Copilot\" start"
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"GitHub Copilot\" working"
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "D:/project/VITRA/VITRA.exe agent \"GitHub Copilot\" done"
+      }
+    ]
+  }
+}
