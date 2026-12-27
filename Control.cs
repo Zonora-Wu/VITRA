@@ -91,6 +91,8 @@ partial class ControlCenter : Window {
     public void Cleanup() {
         CloseSheet();DismissTray();
         pet.Dispose();
+        if(waveClock) CompositionTarget.Rendering-=OnWaveFrame;
+        waveClock=false;
         timer.Stop();
         output.Close();
         tray.Visible=false;
@@ -113,6 +115,28 @@ partial class ControlCenter : Window {
         if(keysDirty) return;
         keysDirty=true;
         Dispatcher.BeginInvoke(DispatcherPriority.Render,new Action(Frame));
+    }
+    bool waveClock;
+    const double WaveFrameMs=1000.0/60;
+    double nextWaveFrame;
+    void SetWaveClock(bool active) {
+        if(active==waveClock) return;
+        waveClock=active;
+        if(active) {
+            timer.Stop();
+            nextWaveFrame=last+WaveFrameMs;
+            CompositionTarget.Rendering+=OnWaveFrame;
+        } else {
+            CompositionTarget.Rendering-=OnWaveFrame;
+            timer.Start();
+        }
+    }
+    void OnWaveFrame(object sender,EventArgs args) {
+        // Coalesce key events and skip redundant refreshes on fast displays.
+        double now=Board.Now;
+        if(!waveClock || now-last<5 || now+4<nextWaveFrame) return;
+        nextWaveFrame=Math.Max(now+5,nextWaveFrame+WaveFrameMs);
+        Frame();
     }
     bool lightingDirty=true;
     void Frame() {
@@ -177,7 +201,13 @@ partial class ControlCenter : Window {
         if(engineActive && (lightingDirty || keysDirty || lighting || wasLighting)) {
             engine.Render(Lighting,now/1000,(now-last)/1000);
             SwitchLight.Update(KeyboardLayout.All[Lighting.Layout],engine);
+            if(WaterHistory.Enabled(Lighting)) {
+                if(lightingEditor) lightingPreview.InvalidateVisual();
+                else if(show) preview.RefreshEffects();
+                if(live!=null && s.LightingEnabled) live.RefreshEffects();
+            }
         }
+        if(!engineActive && !lightingDirty) engine.ResetWater();
         lightingDirty=!engineActive;
         keysDirty=false;
         wasLighting=lighting;
@@ -198,6 +228,9 @@ partial class ControlCenter : Window {
         if(live!=null) interval=Math.Min(interval,live.RefreshClocks(time,false));
         if(show && page==3)
             foreach(var sample in widgetSamples) interval=Math.Min(interval,sample.RefreshClocks(time,false));
+        bool visibleWater=lighting && (lightingEditor || (keyboard && s.LightingEnabled)) &&
+            engine.Waves.Active(Lighting,now/1000);
+        SetWaveClock(visibleWater);
         if(timer.Interval.TotalMilliseconds!=interval) timer.Interval=TimeSpan.FromMilliseconds(interval);
     }
     void Save() {

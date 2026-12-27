@@ -9,9 +9,11 @@ using System.Globalization;
 using Forms=System.Windows.Forms;
 
 sealed class LightingPreview : FrameworkElement {
+    readonly WaterField water=new WaterField();
     readonly PressTransforms motion=new PressTransforms();
     public void UpdatePress(double now) {motion.Update(now);}
     public LightingProfile Profile;
+    public double DisplayRatio=1.6;
     public readonly HashSet<int> Selected=new HashSet<int>();
     public double Zoom=1;
     Point start,end;
@@ -27,11 +29,22 @@ sealed class LightingPreview : FrameworkElement {
         }
         return text;
     }
-    Matrix Transform {
+    Rect Viewport {
         get {
             var layout=KeyboardLayout.All[Profile.Layout];
-            double scale=Math.Min(ActualWidth/(layout.Width+.5),ActualHeight/(layout.Height+.5))*Zoom;
-            return new Matrix(scale,0,0,scale,(ActualWidth-scale*layout.Width)/2,(ActualHeight-scale*layout.Height)/2);
+            if(!Profile.WaterFullScreen || !WaterHistory.Enabled(Profile))
+                return new Rect(0,0,layout.Width,layout.Height);
+            double width=layout.Width/Board.Config.Scale;
+            double height=width/DisplayRatio;
+            return new Rect((layout.Width-width)/2,layout.Height-height,width,height);
+        }
+    }
+    Matrix Transform {
+        get {
+            var area=Viewport;
+            double scale=Math.Min(ActualWidth/(area.Width+.5),ActualHeight/(area.Height+.5))*Zoom;
+            return new Matrix(scale,0,0,scale,(ActualWidth-scale*area.Width)/2-area.X*scale,
+                (ActualHeight-scale*area.Height)/2-area.Y*scale);
         }
     }
     public LightingPreview() {ClipToBounds=true;Focusable=true;}
@@ -39,19 +52,22 @@ sealed class LightingPreview : FrameworkElement {
         dc.DrawRectangle(Brushes.Transparent,null,new Rect(RenderSize));
         if(Profile==null || ActualWidth<=0 || ActualHeight<=0) return;
         var matrix=Transform;
-        var edge=new Pen(new SolidColorBrush(Color.FromArgb(36,255,255,255)),.016);
-        var surface=new SolidColorBrush(Color.FromArgb(218,19,23,29));
+
         var selected=new Pen(Brushes.White,.055);
         motion.Clear();
         dc.PushTransform(new MatrixTransform(matrix));
-        foreach(var key in KeyboardLayout.All[Profile.Layout].Keys) {
+        var layout=KeyboardLayout.All[Profile.Layout];
+        water.Draw(dc,Profile,Viewport,1,null,LightingEngine.Shared);
+        foreach(var key in layout.Keys) {
             var rect=key.Bounds;
             rect.Inflate(-.045,-.045);
             if(Board.Config.PressAnimation)
                 dc.PushTransform(motion.Bind(key.Virtual,key.Center,1,.055));
-            dc.DrawRoundedRectangle(surface,Selected.Contains(key.Physical)?selected:edge,rect,.09,.09);
+            if(Selected.Contains(key.Physical)) dc.DrawLine(selected,new Point(rect.Left+.12,rect.Bottom-.08),new Point(rect.Right-.12,rect.Bottom-.08));
             SwitchLight.For(key.Physical).Draw(dc,rect,1);
             var text=KeyLabel(key.Label,false);
+            var label=water.Label(key.Physical,Brushes.White);
+            if(label!=Brushes.White) text=new FormattedText(key.Label,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,Font,.23,label,1);
             dc.DrawText(text,new Point(rect.X+(rect.Width-text.Width)/2,rect.Y+(rect.Height-text.Height)/2));
             if(Board.Config.PressAnimation) dc.Pop();
         }
@@ -74,7 +90,8 @@ sealed class LightingPreview : FrameworkElement {
         bool multi=(Keyboard.Modifiers&ModifierKeys.Control)!=0;
         if(!multi) Selected.Clear();
         var transform=Transform;
-        foreach(var key in KeyboardLayout.All[Profile.Layout].Keys) {
+        var layout=KeyboardLayout.All[Profile.Layout];
+        foreach(var key in layout.Keys) {
             Rect rect=Rect.Transform(key.Bounds,transform);
             if(box?rect.IntersectsWith(area):rect.Contains(end)) {
                 if(multi && !box && Selected.Contains(key.Physical)) Selected.Remove(key.Physical);
@@ -186,7 +203,9 @@ partial class ControlCenter {
         Toggle("屏幕灯效",s.LightingEnabled,v=>s.LightingEnabled=v);
         LightingList("当前配置",s.LightingProfiles.Select(p=>p.Name).ToArray(),s.LightingIndex,SelectLighting);
         LightingList("灯效",Enum.GetNames(typeof(LightingEffect)).Select((n,i)=>n+" · "+LightingEngine.Titles[i]).ToArray(),(int)effect,i=>{
-            RememberLighting();layer.Effect=(LightingEffect)i;layer.Mode=0;LightingEdited();
+            RememberLighting();layer.Effect=(LightingEffect)i;layer.Mode=0;
+            if(layer.Effect==LightingEffect.Water) layer.WaterDefaults();
+            LightingEngine.Shared.ResetWater();LightingEdited();
         });
         Range("亮度",0,100,layer.Brightness*100,v=>layer.Brightness=v/100,"%");
         var feedback=Line("按键反馈");
@@ -229,7 +248,9 @@ partial class ControlCenter {
         LightingButtons("图层",new[]{"新增","删除","上移","下移"},ChangeLayer);
         LightingButtons("编辑",new[]{"撤销","重做","恢复图层默认"},i=>{
             if(i<2) RestoreEdit(i==1);
-            else {RememberLighting();profile.Layers[lightingLayer]=new LightingLayer{Effect=effect};LightingEdited();}
+            else {RememberLighting();profile.Layers[lightingLayer]=new LightingLayer{Effect=effect};
+                if(effect==LightingEffect.Water) profile.Layers[lightingLayer].WaterDefaults();
+                LightingEdited();}
         });
         LightingList("混合模式",Enum.GetNames(typeof(LightingBlend)),(int)layer.Blend,i=>{RememberLighting();layer.Blend=(LightingBlend)i;LightingEdited();});
         LightingButtons("图层状态",new[]{layer.Enabled?"可见":"隐藏","使用选区作遮罩","清除遮罩"},i=>{
@@ -247,6 +268,32 @@ partial class ControlCenter {
     void EffectOptions() {
         var profile=Lighting;
         var layer=profile.Layers[lightingLayer];
+        if(layer.Effect==LightingEffect.Water) {
+            Toggle("覆盖整个副屏",profile.WaterFullScreen,v=>{
+                RememberLighting();
+                profile.WaterFullScreen=v;
+            });
+            Range("扩散速度",WaterHistory.MinSpeedPercent,WaterHistory.MaxSpeedPercent,layer.Speed*100,v=>layer.Speed=v/100,"%");
+            Range("淡出强度",0,100,layer.WaterFade,v=>layer.WaterFade=(int)v,"%").ToolTip=
+                "0% 保持亮度，50% 为默认值，数值越大越早变淡。扩散速度不变。";
+            LightingList("波纹颜色",new[]{"单色","依次循环","随机色板","扩散渐变","按键位置","彩虹"},layer.WaterColor,i=>{RememberLighting();layer.WaterColor=i;LightingEdited();});
+            if(layer.WaterColor!=5) {
+                var palette=layer.Colors.Split(',');
+                var row=WrappingLine("颜色");
+                for(int j=0;j<Math.Min(layer.WaterColor==0?1:4,palette.Length);j++) {
+                    int n=j;
+                    var button=ActionButton("",()=>{
+                        var next=PickLightingColor(palette[n]);
+                        if(next==null)return;
+                        RememberLighting();palette[n]=next;layer.Colors=String.Join(",",palette);LightingEdited();
+                    });
+                    button.Content=new Border{Width=32,Height=17,CornerRadius=new CornerRadius(4),Background=new SolidColorBrush(LightingEngine.Parse(palette[n]))};
+                    button.ToolTip=palette[n];row.Children.Add(button);
+                }
+            }
+            Choice("标识联动",new[]{"关闭","提亮","跟随波色"},layer.Mode,i=>layer.Mode=i);
+            return;
+        }
         Choice("按键联动",new[]{"关闭","余辉","扩散","横向光轨"},profile.Interaction,i=>{
             RememberLighting();profile.Interaction=i;
         });
@@ -290,3 +337,5 @@ partial class ControlCenter {
         });
     }
 }
+
+

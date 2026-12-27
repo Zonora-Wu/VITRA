@@ -28,6 +28,7 @@ partial class ControlCenter {
                 assert(key!=null && key.Center.X==cap.X && key.Center.Y==cap.Y &&
                     key.Bounds.Width==cap.Width && key.Label==cap.Label,"switch mapping "+cap.Label);
             }
+            VerifyWater(assert,input,ansi);
             var response=new LightingProfile{Interaction=2};
             Desktop.Devices[input].UnionWith(new[]{65,72});
             engine.CaptureInput(response,1);
@@ -68,6 +69,7 @@ partial class ControlCenter {
                         engine.Render(profile,frames++/60.0,1/60.0);
                         lit|=engine.Colors.Take(KeyboardLayout.All[layout].Keys.Count).Any(c=>c.R>0 || c.G>0 || c.B>0);
                     }
+                    if(effect==LightingEffect.Water) lit=engine.Waves.Count>0;
                     assert(lit==(effect!=LightingEffect.Spectrum),"output "+effect+" layout "+layout);
                 }
             }
@@ -79,9 +81,11 @@ partial class ControlCenter {
             assert(engine.Colors[0].R>0 && engine.Colors[1].R==0,"layer region mask");
             string file=Path.GetTempFileName();
             try {
+                profile.WaterFullScreen=true;
+                profile.Layers[0].WaterFade=27;
                 profile.Write(file);
                 var restored=LightingProfile.Read(file);
-                assert(restored.Layout==profile.Layout && restored.Layers[0].Mask.Single()==0,"lighting JSON");
+                assert(restored.Layers[0].WaterFade==27 && restored.WaterFullScreen && restored.Layout==profile.Layout && restored.Layers[0].Mask.Single()==0,"lighting JSON");
             } finally {File.Delete(file);}
         } finally {Desktop.Devices.Remove(input);}
     }

@@ -12,12 +12,49 @@ using System.Linq;
 using System.Diagnostics;
 
 partial class ControlCenter {
+    [System.Runtime.InteropServices.DllImport("user32")]
+    static extern void NotifyWinEvent(uint evt,IntPtr hwnd,int obj,int child);
+    void VerifyPetLock(Action<bool,string> assert) {
+        var handle=new WindowInteropHelper(this).Handle;
+        var source=HwndSource.FromHwnd(handle);
+        int cancels=0;
+        HwndSourceHook watch=delegate(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled) {
+            if(msg==0x1F) cancels++;
+            return IntPtr.Zero;
+        };
+        source.AddHook(watch);
+        try {
+            using(var guard=new SevenPaws.SlotLock()) {
+                int pid=Process.GetCurrentProcess().Id;
+                assert(!guard.Attach(handle,pid+1),"reject foreign window");
+                assert(guard.Attach(handle,pid) && guard.Attach(handle,pid),"lock hosted window");
+                NotifyWinEvent(0xA,handle,0,0);
+                RunTrayFrames(120);
+                assert(cancels==1,"cancel move once");
+            }
+            NotifyWinEvent(0xA,handle,0,0);
+            RunTrayFrames(120);
+            assert(cancels==1,"release pet move lock");
+        } finally {source.RemoveHook(watch);}
+    }
     void VerifySmartBar(Action<bool,string> assert) {
         Navigate(3);
         UpdateLayout();
         var original=s.Bar;
         s.Bar=new SmartSettings();
         try {
+            var bar=new SmartSettings();
+            bar.Slots[0].Modules=new[]{BarModule.Music,BarModule.Launcher,BarModule.Performance};
+            bar.Slots[1].Modules=new[]{BarModule.Music};
+            assert(bar.CenterModule(0,0,0,true,true)==BarModule.Empty,"left media takes precedence");
+            assert(bar.CenterModule(1,0,0,true,true)==BarModule.Music,"rotation restores center media");
+            assert(bar.CenterModule(0,0,0,true,false)==BarModule.Music,"left idle fallback");
+            assert(bar.CenterModule(0,0,0,false,false)==BarModule.Empty,"fixed preview deduplication");
+            bar.Slots[2].Modules=new[]{BarModule.Music};
+            assert(bar.CenterModule(1,0,0,true,true)==BarModule.Empty,"right media takes precedence");
+            bar.Slots[1].Modules=new[]{BarModule.Music,BarModule.Empty,BarModule.Shortcuts};
+            assert(bar.CenterModule(0,0,0,true,true)==BarModule.Shortcuts,"center non-media fallback");
+            assert(bar.CenterModule(0,2,0,true,true)==BarModule.Shortcuts,"explicit center selection");
             SmartBar.DropModule(0,BarModule.Music);
             var media=s.Bar.Slots[0];
             assert(media.DisplayModule(0,true,false)==BarModule.Music,"idle media stays visible");
@@ -409,6 +446,7 @@ partial class ControlCenter {
             if(i==1 || i==3 || i==4) assert(preview.Buttons.Count==MusicWidget.Controls,"controls");
         }
         VerifyLighting(assert);
+        VerifyPetLock(assert);
         VerifySmartBar(assert);
         VerifyWidgets(assert);
         VerifyClocks(assert);

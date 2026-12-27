@@ -39,6 +39,8 @@ class Output {
     public SmartBar Bar {get;private set;}
     public void SyncBar() {
         var settings=Board.Config;
+        int height=(int)Math.Round(bounds.Height*settings.Bar.Fraction(settings.Header));
+        if(current!=null) Desktop.Watch(current,settings.HideBar,height,bounds.Height);
         if(current==null || !settings.Bar.Enabled) {
             if(smartWindow!=null) {
                 Bar.CloseDetails();
@@ -55,7 +57,6 @@ class Output {
             smartInput.Content=Bar.InputSurface;
         }
         Bar.Resize();
-        int height=(int)Math.Round(bounds.Height*settings.Bar.Fraction(settings.Header));
         Place(smartWindow,bounds.Left,bounds.Top,bounds.Width,height);
         Place(smartInput,bounds.Left,bounds.Top,bounds.Width,height);
         Bar.Refresh(true);
@@ -65,7 +66,6 @@ class Output {
     readonly List<Window> buttons=new List<Window>();
     System.Drawing.Rectangle bounds;
     string current;
-    bool guarded;
     public static Forms.Screen[] Screens() { return Forms.Screen.AllScreens.Where(m=>!m.Primary).ToArray(); }
     public static Forms.Screen Target() { return Screens().FirstOrDefault(m=>m.DeviceName==Board.Config.Target); }
     static Window Popup(bool pass) {
@@ -84,12 +84,10 @@ class Output {
         var s=Board.Config;
         var target=Target();
         if(!s.Output || target==null) { Close(); return; }
-        if(current!=target.DeviceName || bounds!=target.Bounds || guarded!=s.HideBar) {
+        if(current!=target.DeviceName || bounds!=target.Bounds) {
             Close();
             current=target.DeviceName;
             bounds=target.Bounds;
-            guarded=s.HideBar;
-            if(guarded) Desktop.Watch(current);
         }
         if(s.HideContent) CloseContent();
         else if(layer==null) {
@@ -173,8 +171,7 @@ class Output {
         ClearWallpaper();
         WallpaperError=null;
         CloseContent();
-        if(guarded) Desktop.Watch(null);
-        guarded=false;
+        if(current!=null) Desktop.Watch(null);
         current=null;
         SyncBar();
     }

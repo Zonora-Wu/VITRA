@@ -5,20 +5,16 @@ using System.Windows.Media;
 // A retained light field for each physical switch. Both views share the stops.
 sealed class SwitchLight {
     static readonly SwitchLight[] lights=new SwitchLight[128];
-    readonly LinearGradientBrush wash=new LinearGradientBrush();
-    readonly LinearGradientBrush edge=new LinearGradientBrush();
-    readonly GradientStop[] stops=new GradientStop[8];
+    readonly RadialGradientBrush wash=new RadialGradientBrush();
+
+    readonly GradientStop[] stops=new GradientStop[4];
     Color previous;
     int level=-1;
     SwitchLight() {
-        wash.StartPoint=new Point(.5,0);
-        wash.EndPoint=new Point(.5,1);
-        edge.StartPoint=new Point(0,.5);
-        edge.EndPoint=new Point(1,.5);
-        double[] offsets={0,.54,.87,1,0,.27,.73,1};
+        double[] offsets={0,.21,.55,1};
         for(int i=0;i<stops.Length;i++) {
             stops[i]=new GradientStop(Colors.Transparent,offsets[i]);
-            (i<4?wash:edge).GradientStops.Add(stops[i]);
+            wash.GradientStops.Add(stops[i]);
         }
     }
     public static SwitchLight For(int index) {
@@ -40,30 +36,13 @@ sealed class SwitchLight {
             return;
         }
         var tint=Color.FromRgb((byte)(color.R*255/intensity),(byte)(color.G*255/intensity),(byte)(color.B*255/intensity));
-        tint.A=(byte)(intensity*strength*.08);
-        stops[0].Color=tint;
-        tint.A=(byte)(intensity*(.025+.16*strength));
-        stops[1].Color=tint;
-        tint.A=(byte)(intensity*(.09+.32*strength));
-        stops[2].Color=tint;
-        tint.A=(byte)(intensity*(.22+.43*strength));
-        stops[3].Color=tint;
-        tint.A=0;
-        Pair(4,7,tint);
-        tint.A=(byte)(intensity*(.68+.32*strength));
-        Pair(5,6,tint);
-    }
-    void Pair(int a,int b,Color tint) {
-        // Gradient stops use boxed Color dependency properties.
-        object value=tint;
-        stops[a].SetValue(GradientStop.ColorProperty,value);
-        stops[b].SetValue(GradientStop.ColorProperty,value);
+        double alpha=intensity*(.43+.45*strength);
+        tint.A=(byte)alpha;stops[0].Color=tint;
+        tint.A=(byte)(alpha*.72);stops[1].Color=tint;
+        tint.A=(byte)(alpha*.22);stops[2].Color=tint;
+        tint.A=0;stops[3].Color=tint;
     }
     public void Draw(DrawingContext dc,Rect bounds,double unit) {
-        double radius=.09*unit;
-        dc.DrawRoundedRectangle(wash,null,bounds,radius,radius);
-        double thickness=unit*.033;
-        var strip=new Rect(bounds.Left+radius,bounds.Bottom-thickness,bounds.Width-2*radius,thickness);
-        dc.DrawRoundedRectangle(edge,null,strip,thickness/2,thickness/2);
+        dc.DrawEllipse(wash,null,new Point(bounds.X+bounds.Width*.5,bounds.Y+bounds.Height*.5),unit*.74,unit*.58);
     }
 }

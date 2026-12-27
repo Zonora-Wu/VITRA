@@ -1,0 +1,10 @@
+1 hits pass 0 ms/frame 5.70900
+1 hits pass 1 ms/frame 0.00437
+1 hits pass 2 ms/frame 0.00427
+1 hits pass 3 ms/frame 0.00470
+1 hits pass 4 ms/frame 6.73366
+12 hits pass 0 ms/frame 0.03974
+12 hits pass 1 ms/frame 0.02419
+12 hits pass 2 ms/frame 0.02357
+12 hits pass 3 ms/frame 0.02578
+12 hits pass 4 ms/frame 12.59118

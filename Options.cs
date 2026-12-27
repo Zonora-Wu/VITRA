@@ -10,6 +10,7 @@ partial class ControlCenter {
     void UpdateRatio() {
         var target=Output.Target();
         ratio=target==null?1.6:(double)target.Bounds.Width/target.Bounds.Height;
+        lightingPreview.DisplayRatio=ratio;
         Fit();
     }
     void RefreshOptions() {

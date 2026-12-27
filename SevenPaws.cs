@@ -18,6 +18,37 @@ sealed class SevenPaws : IDisposable {
     [DllImport("user32")] static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
     [StructLayout(LayoutKind.Sequential)] struct Bounds { public int left,top,right,bottom; }
 
+    // Listen only to native move starts on the hosted window thread. Petting,
+    // right-click settings and VITRA-driven SetWindowPos never enter this loop.
+    internal sealed class SlotLock : IDisposable {
+        const uint MoveStart=0x000A,CancelMode=0x001F;
+        delegate void WinEvent(IntPtr hook,uint evt,IntPtr hwnd,int obj,int child,uint thread,uint time);
+        [DllImport("user32")] static extern IntPtr SetWinEventHook(uint first,uint last,IntPtr module,WinEvent callback,uint pid,uint thread,uint flags);
+        [DllImport("user32")] static extern bool UnhookWinEvent(IntPtr hook);
+        readonly WinEvent callback;
+        IntPtr hook,host;
+        public SlotLock(){callback=OnMove;}
+        public bool Attach(IntPtr hwnd,int pid) {
+            if(host==hwnd && hook!=IntPtr.Zero) return true;
+            Dispose();
+            int owner;
+            uint thread=GetWindowThreadProcessId(hwnd,out owner);
+            if(thread==0 || owner!=pid) return false;
+            host=hwnd;
+            hook=SetWinEventHook(MoveStart,MoveStart,IntPtr.Zero,callback,(uint)pid,thread,0);
+            return hook!=IntPtr.Zero;
+        }
+        void OnMove(IntPtr listener,uint evt,IntPtr hwnd,int obj,int child,uint thread,uint time) {
+            if(listener==hook && hwnd==host && hwnd!=IntPtr.Zero && evt==MoveStart)
+                PostMessage(hwnd,CancelMode,IntPtr.Zero,IntPtr.Zero);
+        }
+        public void Dispose() {
+            host=IntPtr.Zero;
+            if(hook!=IntPtr.Zero) UnhookWinEvent(hook);
+            hook=IntPtr.Zero;
+        }
+    }
+    readonly SlotLock slotLock=new SlotLock();
     Process process;
     bool borrowed;
     Bounds original;
@@ -73,6 +104,7 @@ sealed class SevenPaws : IDisposable {
         }
         if(process==null) return;
         if(process.HasExited) {
+            slotLock.Dispose();
             Message=process.ExitCode==0?"7paws 已退出或已有独立实例":"7paws 启动失败 · 退出码 "+process.ExitCode.ToString("X8");
             process.Dispose();process=FindRunningCopy();borrowed=process!=null;
             window=IntPtr.Zero;placed=Rect.Empty;restore=false;
@@ -80,7 +112,9 @@ sealed class SevenPaws : IDisposable {
         }
         if(window==IntPtr.Zero) window=FindPet(process.Id);
         Bounds current;
-        if(window==IntPtr.Zero || !GetWindowRect(window,out current)) {
+        int owner;
+        if(window==IntPtr.Zero || GetWindowThreadProcessId(window,out owner)==0 || owner!=process.Id || !GetWindowRect(window,out current)) {
+            slotLock.Dispose();
             window=IntPtr.Zero;placed=Rect.Empty;return;
         }
         if(borrowed && !restore) {original=current;restore=true;}
@@ -92,13 +126,15 @@ sealed class SevenPaws : IDisposable {
         if((current.left==x && current.top==y && current.right-x==w && current.bottom-y==height)
             || Desktop.SetWindowPos(window,IntPtr.Zero,x,y,w,height,0x14)) {
             placed=area;
-            Message="右键点击猫咪打开 7paws 设置";
+            Message=slotLock.Attach(window,process.Id)?"已固定在槽位 · 右键打开设置":"位置锁定失败 · 请检查运行权限";
         } else {
             placed=Rect.Empty;
             Message="无法将 7paws 移至组件槽位 · 请检查两个应用的运行权限";
         }
     }
     public void Dispose() {
+        if(process==null && !attempted) return;
+        slotLock.Dispose();
         if(process!=null) {
             if(!process.HasExited && borrowed) {
                 if(restore && window!=IntPtr.Zero) Desktop.SetWindowPos(window,IntPtr.Zero,original.left,

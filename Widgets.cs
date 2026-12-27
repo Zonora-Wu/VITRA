@@ -149,8 +149,9 @@ partial class ControlCenter {
                     area.MouseWheel+=(o,e)=>{preview.BrowseDate(index,e.Delta);e.Handled=true;};
                 }
                 if(type==WidgetLayout.Music && width==2) preview.BindMusicInput(area);
-                area.MouseLeftButtonDown+=(o,e)=>StartWidgetDrag(e,type,index);
-                if(type==WidgetLayout.Pet) {
+                if(type!=WidgetLayout.Pet) area.MouseLeftButtonDown+=(o,e)=>StartWidgetDrag(e,type,index);
+                else {
+                    area.Cursor=Cursors.Arrow;
                     area.ToolTip="右键点击原版猫咪打开设置，拖动下方名称换位";
                 }
                 var remove=SlotAction("×","移除"+WidgetNames[type],()=>ApplyWidgets(WidgetLayout.Place(s.Widgets,index,0,width)));

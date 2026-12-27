@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using Screen = System.Windows.Forms.Screen;
 
-static class Desktop {
+static partial class Desktop {
     [DllImport("user32")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [DllImport("user32")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32")] public static extern int GetWindowLong(IntPtr w,int index);
@@ -67,6 +67,7 @@ static class Desktop {
     }
     public static Action InputChanged;
     public static IntPtr Receive(IntPtr w,int msg,IntPtr wp,IntPtr lp,ref bool handled) {
+        if((msg==0x1a || msg==0x7e) && workChanged!=null) workChanged.Set();
         if(msg==0xfe && wp.ToInt32()==2 && Devices.Remove(lp)) InputChanged();
         if(msg==0x218 || msg==0x7e) {
             Devices.Clear();
@@ -150,6 +151,10 @@ static class Desktop {
                 info.bounds.left==screen.left && info.bounds.top==screen.top &&
                 info.bounds.right==screen.right && info.bounds.bottom==screen.bottom;
         }
+        public int BottomInset {
+            get { return original.bottom==screen.bottom && original.left<=screen.left && original.right>=screen.right
+                ?original.bottom-original.top:0; }
+        }
         public bool Update() {
             NativeRect rect;
             if(!SameWindow() || !SameDisplay() || !GetWindowRect(window,out rect)) return false;
@@ -176,39 +181,5 @@ static class Desktop {
                 SetWindowPos(window,IntPtr.Zero,original.left,original.top,0,0,MoveOnly);
             if(hidden) ShowWindowAsync(window,8);
         }
-    }
-    public static void Guard(int parent,string target,string eventName) {
-        SetThreadDpiAwarenessContext(new IntPtr(-4));
-        using(var stop=EventWaitHandle.OpenExisting(eventName))
-        using(var owner=Process.GetProcessById(parent)) {
-            ParkedTaskbar bar=null;
-            try {
-                do {
-                    if(bar==null) bar=ParkedTaskbar.Find(target);
-                    if(bar!=null && !bar.Update()) {
-                        bar.Restore();
-                        bar=null;
-                    }
-                } while(!owner.HasExited && !stop.WaitOne(350));
-            } finally {
-                if(bar!=null) bar.Restore();
-            }
-        }
-    }
-    static EventWaitHandle signal;
-    static Process guard;
-    public static void Watch(string target) {
-        if(signal!=null) {
-            signal.Set();
-            if(guard!=null) { guard.WaitForExit(1500); guard.Dispose(); }
-            signal.Dispose();
-            signal=null;
-            guard=null;
-        }
-        if(String.IsNullOrEmpty(target)) return;
-        var name="VitraBar"+Guid.NewGuid().ToString("N");
-        signal=new EventWaitHandle(false,EventResetMode.ManualReset,name);
-        using(var self=Process.GetCurrentProcess())
-            guard=Process.Start(new ProcessStartInfo(self.MainModule.FileName,"guard "+self.Id+" "+target+" "+name){UseShellExecute=false,CreateNoWindow=true});
     }
 }

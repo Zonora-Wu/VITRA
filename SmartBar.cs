@@ -52,6 +52,19 @@ public class SmartSettings {
         Left=Math.Max(.15,Math.Min(.4,Left));Right=Math.Max(.15,Math.Min(.4,Right));
         Height=Math.Max(.03,Math.Min(.1,Height));
     }
+    // Resolve against the displayed side modules, including idle fallbacks and rotation.
+    public BarModule CenterModule(int left,int center,int right,bool switchIdle,bool hasSession) {
+        var slot=Slots[1];
+        var module=slot.DisplayModule(center,switchIdle,hasSession);
+        if(module!=BarModule.Music ||
+            (Slots[0].DisplayModule(left,switchIdle,hasSession)!=BarModule.Music &&
+             Slots[2].DisplayModule(right,switchIdle,hasSession)!=BarModule.Music)) return module;
+        for(int offset=1;offset<slot.Modules.Length;offset++) {
+            var next=slot.Modules[(center+offset)%slot.Modules.Length];
+            if(next!=BarModule.Music && next!=BarModule.Empty) return next;
+        }
+        return BarModule.Empty;
+    }
     public double Fraction(double header) {return Enabled?Math.Min(Height,header*.65):0;}
     public bool Has(BarModule module) {
         if(Enabled) foreach(var slot in Slots) if(Array.IndexOf(slot.Modules,module)>=0) return true;
@@ -92,6 +105,12 @@ sealed partial class SmartBar : FrameworkElement {
         rotateAt[slot]=Board.Now+Board.Config.Bar.Slots[slot].Seconds*1000;
     }
     static SmartSettings Config {get {return Board.Config.Bar;}}
+    BarModule VisibleModule(int i) {
+        bool switchIdle=!editor && Config.HideMedia;
+        bool session=Board.Music.HasSession;
+        return i==1?Config.CenterModule(Index(0),Index(1),Index(2),switchIdle,session)
+                   :Config.Slots[i].DisplayModule(Index(i),switchIdle,session);
+    }
     public static int Index(int i) {return indices[i]%Config.Slots[i].Modules.Length;}
     readonly bool editor;
     readonly Grid grid=new Grid();
@@ -212,7 +231,7 @@ sealed partial class SmartBar : FrameworkElement {
     }
     void Wheel(int index,MouseWheelEventArgs e) {
         var slot=Config.Slots[index];
-        if(slot.Modules[Index(index)]==BarModule.Music && !(index==1 && Takeover) &&
+        if(VisibleModule(index)==BarModule.Music && !(index==1 && Takeover) &&
             (slot.Modules.Length==1 || Keyboard.Modifiers==ModifierKeys.Control)) {
             var audio=AudioAnalyzer.Shared;
             audio.SetVolume(audio.Volume+Math.Sign(e.Delta)*.03,false);
@@ -288,7 +307,7 @@ sealed partial class SmartBar : FrameworkElement {
         if(!IsVisible || !Config.Enabled || ActualWidth<=0) return;
         if(slider!=null && Board.Now>sliderUntil && !slider.IsMouseCaptureWithin) slider=null;
         for(int i=0;i<3;i++) {
-            var module=Config.Slots[i].DisplayModule(Index(i),!editor && Config.HideMedia,Board.Music.HasSession);
+            var module=VisibleModule(i);
             bool agent=i==1 && Takeover;
             string state=agent?Agent.Active[0].State:moduleStates[(int)module];
             double inset=i==1?0:EdgeInset;
@@ -601,3 +620,4 @@ sealed partial class SmartBar : FrameworkElement {
         }
     }
 }
+

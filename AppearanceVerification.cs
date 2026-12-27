@@ -151,16 +151,31 @@ partial class ControlCenter {
                 picker.IsDropDownOpen=true;
                 picker.UpdateLayout();
                 Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,new Action(()=>{}));
-                assert(picker.IsDropDownOpen && picker.Items.Count==16,"lighting dropdown "+picker.IsLoaded+" "+picker.IsDropDownOpen+" "+picker.Items.Count);
+                assert(picker.IsDropDownOpen && picker.Items.Count==LightingEngine.Titles.Length,"lighting dropdown "+picker.IsLoaded+" "+picker.IsDropDownOpen+" "+picker.Items.Count);
                 picker.IsDropDownOpen=false;
                 var before=Lighting.Copy();
-                for(int index=0;index<16;index++) {
+                for(int index=0;index<LightingEngine.Titles.Length;index++) {
                     var effects=Elements<ComboBox>(options).Last();
                     effects.SelectedIndex=index;
                     UpdateLayout();
                     OpenSheet("灯效参数",EffectOptions);
                     sheet.UpdateLayout();
                     assert((int)Lighting.Layers[0].Effect==index,"effect selection "+index);
+                      if(index==(int)LightingEffect.Water) {
+                          var fadeControl=Elements<Slider>(sheetBody).Single(b=>
+                              System.Windows.Automation.AutomationProperties.GetName(b)=="淡出强度");
+                          assert(fadeControl.Value==50,"default wave fade");
+                          fadeControl.Value=73;
+                          assert(Lighting.Layers[0].WaterFade==73,"wave fade slider");
+                          bool originalCoverage=Lighting.WaterFullScreen;
+                          for(int pass=0;pass<2;pass++) {
+                              var coverage=Elements<Button>(sheetBody).Single(b=>
+                                  System.Windows.Automation.AutomationProperties.GetName(b)=="覆盖整个副屏");
+                              click(coverage);
+                              sheet.UpdateLayout();
+                              assert(Lighting.WaterFullScreen==(pass==0?!originalCoverage:originalCoverage),"wave coverage toggle");
+                          }
+                      }
                     foreach(var slider in Elements<Slider>(sheetBody)) {
                         assert(slider.Value%1==0 && slider.Minimum%1==0 && slider.Maximum%1==0,"integer effect limits "+index);
                         slider.Value=slider.Maximum;

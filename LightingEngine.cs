@@ -6,7 +6,7 @@ using System.Windows.Media;
 using System.Runtime.Serialization.Json;
 using System.IO;
 
-public enum LightingEffect { Static,Breathing,Rainbow,Flow,Ripple,Meteor,Starlight,Rain,Fire,Aurora,Reactive,Crossfire,Heatmap,Spectrum,Matrix,Custom }
+public enum LightingEffect { Static,Breathing,Rainbow,Flow,Ripple,Meteor,Starlight,Rain,Fire,Aurora,Reactive,Crossfire,Heatmap,Spectrum,Matrix,Custom,Water }
 public enum LightingBlend { Normal,Add,Screen,Multiply }
 public class KeyPaint {
     public int Key;
@@ -25,7 +25,11 @@ public class LightingLayer {
     public bool Enabled=true,Alternate;
     public double Opacity=1,Brightness=.8,Speed=1,Width=2,Trail=3,Fade=1,Frequency=1,Density=.35,
         Saturation=1,Minimum=.05,Maximum=1,Radius=14,Sensitivity=1,Smooth=.55,OriginX=.5,OriginY=.5;
-    public int Direction,Mode,Palette;
+    public int Direction,Mode,Palette,WaterColor,WaterFade=50;
+    public void WaterDefaults() {
+        Brightness=.65;Speed=1;Mode=1;WaterColor=0;WaterFade=50;
+        Colors="#E5F7FF,#6ADAFF,#AC8DFF,#F7A4CE";
+    }
     public string Region="",Colors="#87EB00,#54D6FF,#B870FF",Background="#000000";
     public int[] Mask=new int[0];
     public KeyPaint[] Keys=new KeyPaint[0];
@@ -62,6 +66,7 @@ public class LightingProfile {
         }
     }
     public int Interaction;
+    public bool WaterFullScreen;
     public double Persistence=.62;
     public string Name="默认";
     public int Layout=2;
@@ -74,6 +79,8 @@ public class LightingProfile {
         Layers=(Layers??new LightingLayer[0]).Where(l=>l!=null && Enum.IsDefined(typeof(LightingEffect),l.Effect)).Take(16).ToArray();
         if(Layers.Length==0) Layers=new[]{new LightingLayer()};
         foreach(var l in Layers) {
+            l.WaterFade=Math.Max(0,Math.Min(100,l.WaterFade));
+            l.WaterColor=Math.Max(0,Math.Min(5,l.WaterColor));
             l.Keys=(l.Keys??new KeyPaint[0]).Where(k=>k!=null && k.Key>=0 && k.Key<128).Take(128).ToArray();
             l.Mask=(l.Mask??new int[0]).Where(i=>i>=0 && i<128).Distinct().Take(128).ToArray();
             l.Colors=String.IsNullOrWhiteSpace(l.Colors)?"#87EB00":l.Colors;
@@ -111,7 +118,7 @@ public class LightingProfile {
 
 sealed class LightingEngine {
     public static readonly LightingEngine Shared=new LightingEngine();
-    public static readonly string[] Titles={"常亮","呼吸","彩虹波浪","流光","涟漪","流星","繁星","雨滴","火焰","极光","单键响应","激光十字","按键热力图","音乐频谱","矩阵代码雨","单键自定义"};
+    public static readonly string[] Titles={"常亮","呼吸","彩虹波浪","流光","涟漪","流星","繁星","雨滴","火焰","极光","单键响应","激光十字","按键热力图","音乐频谱","矩阵代码雨","单键自定义","水波纹"};
     public readonly Color[] Colors=new Color[128];
     readonly bool[] down=new bool[128],illuminated=new bool[128];
     readonly double[] press=new double[128],release=new double[128],heat=new double[128],count=new double[128];
@@ -119,6 +126,10 @@ sealed class LightingEngine {
     readonly Queue<LightEvent> triggers=new Queue<LightEvent>();
     KeyboardLayout layout;
     double time,dt;
+    internal double FrameTime {get{return time;}}
+    internal readonly WaterHistory Waves=new WaterHistory();
+    LightingProfile waterProfile;
+    public void ResetWater(){Waves.Clear();waterProfile=null;}
     struct LightEvent {
         public Point Point;
         public double Time;
@@ -141,6 +152,9 @@ sealed class LightingEngine {
                     if(layer.Palette==1 || layer.Palette==3) return true;
                     break;
                 case LightingEffect.Custom:break;
+                case LightingEffect.Water:
+                    if(Waves.Count>0 && WaterHistory.Age(layer,now-Waves.At(Waves.Count-1).Time)<1) return true;
+                    break;
                 case LightingEffect.Reactive:
                     if(now-lastInput<layer.Fade+.1) return true;
                     break;
@@ -160,6 +174,10 @@ sealed class LightingEngine {
     }
     public void CaptureInput(LightingProfile profile,double now) {
         var next=KeyboardLayout.All[profile.Layout];
+        bool water=WaterHistory.Enabled(profile);
+        if(!water || next!=layout || profile!=waterProfile) Waves.Clear();
+        waterProfile=profile;
+        Waves.Trim(now);
         if(next!=layout) {
             layout=next;triggers.Clear();ClearHeat();
             for(int i=0;i<128;i++) {press[i]=release[i]=-10000;down[i]=false;}
@@ -170,6 +188,7 @@ sealed class LightingEngine {
             if(held==down[id]) continue;
             lastInput=now;
             if(held) {
+                if(water) Waves.Add(id,now);
                 press[id]=now;count[id]++;heat[id]++;
                 if(triggers.Count==64) triggers.Dequeue();
                 triggers.Enqueue(new LightEvent(key.Center,now));
@@ -193,7 +212,7 @@ sealed class LightingEngine {
             Colors[id]=System.Windows.Media.Colors.Black;
         }
         foreach(var p in profile.Layers) {
-            if(!p.Enabled) continue;
+            if(!p.Enabled || p.Effect==LightingEffect.Water) continue;
             p.Prepare();
             if(p.Effect==LightingEffect.Spectrum) UpdateSpectrum(p.Smooth);
             var palette=p.GetPalette();
