@@ -53,9 +53,10 @@ public class SmartSettings {
         Height=Math.Max(.03,Math.Min(.1,Height));
     }
     // Resolve against the displayed side modules, including idle fallbacks and rotation.
-    public BarModule CenterModule(int left,int center,int right,bool switchIdle,bool hasSession) {
+    public BarModule CenterModule(int left,int center,int right,bool switchIdle,bool hasSession,bool playing,bool editor=false) {
         var slot=Slots[1];
         var module=slot.DisplayModule(center,switchIdle,hasSession);
+        if(module==BarModule.Music && !editor && (!hasSession || !playing)) return BarModule.Empty;
         if(module!=BarModule.Music ||
             (Slots[0].DisplayModule(left,switchIdle,hasSession)!=BarModule.Music &&
              Slots[2].DisplayModule(right,switchIdle,hasSession)!=BarModule.Music)) return module;
@@ -79,19 +80,14 @@ sealed partial class SmartBar : FrameworkElement {
     public static Action<int> Edit;
     public static Action WidthChanged;
     public static Action ToggleOutput;
-    public static bool ShowAgent=true;
+    bool ShowAgent=true;
     static string pinned;
     static readonly int[] indices=new int[3];
     static readonly double[] rotateAt=new double[3];
-    static string lastAgent;
-    static int lastPriority;
     public static void Tick(double now) {
         var settings=Board.Config.Bar;
-        var top=Agent.Active.FirstOrDefault();
         if(pinned!=null && !Agent.Active.Any(t=>t.Id==pinned)) pinned=null;
-        if(top==null || lastAgent==null || top.Priority>lastPriority) ShowAgent=true;
-        lastAgent=top==null?null:top.Id;
-        lastPriority=top==null?0:top.Priority;
+
         for(int i=0;i<3;i++) {
             var slot=settings.Slots[i];
             if(slot.Rotate && slot.Modules.Length>1 && now>=rotateAt[i]) {
@@ -106,9 +102,10 @@ sealed partial class SmartBar : FrameworkElement {
     }
     static SmartSettings Config {get {return Board.Config.Bar;}}
     BarModule VisibleModule(int i) {
+        if(i==1 && choseMedia && CenterMusic) return BarModule.Music;
         bool switchIdle=!editor && Config.HideMedia;
         bool session=Board.Music.HasSession;
-        return i==1?Config.CenterModule(Index(0),Index(1),Index(2),switchIdle,session)
+        return i==1?Config.CenterModule(Index(0),Index(1),Index(2),switchIdle,session,Board.Music.Playing,editor)
                    :Config.Slots[i].DisplayModule(Index(i),switchIdle,session);
     }
     public static int Index(int i) {return indices[i]%Config.Slots[i].Modules.Length;}
@@ -156,7 +153,7 @@ sealed partial class SmartBar : FrameworkElement {
     double until;
     public SmartBar(bool preview) {
         editor=preview;
-        Unloaded+=(o,e)=>CloseDetails();
+        Unloaded+=(o,e)=>{StopCenterWheel();CloseDetails();};
         if(!editor) InitializeInput();
         AddVisualChild(grid);AddLogicalChild(grid);
         grid.Background=new SolidColorBrush(Color.FromArgb(1,0,0,0));
@@ -231,7 +228,8 @@ sealed partial class SmartBar : FrameworkElement {
     }
     void Wheel(int index,MouseWheelEventArgs e) {
         var slot=Config.Slots[index];
-        if(VisibleModule(index)==BarModule.Music && !(index==1 && Takeover) &&
+        if(index==1 && CanCycleCenter()) StepCenter(e.Delta<0?1:-1);
+        else if(VisibleModule(index)==BarModule.Music && !(index==1 && Takeover) &&
             (slot.Modules.Length==1 || Keyboard.Modifiers==ModifierKeys.Control)) {
             var audio=AudioAnalyzer.Shared;
             audio.SetVolume(audio.Volume+Math.Sign(e.Delta)*.03,false);
@@ -241,9 +239,9 @@ sealed partial class SmartBar : FrameworkElement {
     void RequestEdit(int i) {if(Edit!=null) Edit(i);}
     void Cycle(int i,int delta) {
         var slot=Config.Slots[i];
-        if(i==1 && Takeover) {ShowAgent=false;detail.IsOpen=false;}
-        else if(i==1 && HasAgent && ((delta>0 && Index(i)==slot.Modules.Length-1) || (delta<0 && Index(i)==0))) ShowAgent=true;
-        else if(slot.Modules.Length==1 && slot.Modules[0]==BarModule.Launcher && Config.Apps.Length>0)
+        if(i==1 && CanCycleCenter()) {StepCenter(delta);return;}
+
+        if(slot.Modules.Length==1 && slot.Modules[0]==BarModule.Launcher && Config.Apps.Length>0)
             launcherOffset=(launcherOffset+Config.Apps.Length+delta)%Config.Apps.Length;
         else Select(i,(Index(i)+slot.Modules.Length+delta)%slot.Modules.Length);
         slider=null;Refresh(true);
@@ -305,6 +303,7 @@ sealed partial class SmartBar : FrameworkElement {
     public void Refresh(bool force=false) {
         if(levelPopup.IsOpen && Board.Now>=levelUntil) levelPopup.IsOpen=false;
         if(!IsVisible || !Config.Enabled || ActualWidth<=0) return;
+        UpdateCenterWheel();
         if(slider!=null && Board.Now>sliderUntil && !slider.IsMouseCaptureWithin) slider=null;
         for(int i=0;i<3;i++) {
             var module=VisibleModule(i);
@@ -462,18 +461,61 @@ sealed partial class SmartBar : FrameworkElement {
                 var history=HardwareMonitor.Shared.History;
                 foreach(string key in Config.Metrics.Where(Metric.All.ContainsKey)) {
                     var metric=Metric.All[key];
-                    var group=new StackPanel{Width=(width-6)/Math.Max(1,Config.Metrics.Length),VerticalAlignment=VerticalAlignment.Center};
-                    var info=Text(key+" "+metric.Format(history.Latest[key]),group.Width,true);
-                    info.FontSize=Math.Max(9,Math.Min(info.FontSize,group.Width/5.7));info.HorizontalAlignment=HorizontalAlignment.Center;
-                    group.Children.Add(info);
-                    if(Config.MetricStyle!=0) group.Children.Add(Trend(metric,history,group.Width-12,u*.39));
-                    row.Children.Add(group);
+                    double cell=Math.Max(1,(width-6)/Math.Max(1,Config.Metrics.Length));
+                    row.Children.Add(SummaryCell(metric,history,cell));
                 }
                 break;
             case BarModule.Empty:
                 if(editor) Icon(row,"plus","选择模块",()=>RequestEdit(index));
                 break;
         }
+    }
+    internal FrameworkElement SummaryCell(Metric metric,MonitorHistory history,double width) {
+        var group=new StackPanel{Width=width,VerticalAlignment=VerticalAlignment.Center};
+        var data=history.Latest;
+        bool paired=metric.HasThermalReading && !Config.Metrics.Contains(metric.Extra);
+        bool anyPair=(Config.Metrics.Contains("CPU") && !Config.Metrics.Contains("CPU °C")) ||
+                     (Config.Metrics.Contains("GPU") && !Config.Metrics.Contains("GPU °C"));
+        string title=metric.Temperature?metric.Key.Split(' ')[0]:metric.Key;
+        string value=metric.Format(data[metric.Key]);
+        if(metric.Temperature && double.IsNaN(data[metric.Key])) title=metric.Key;
+        string heat=paired?Metric.All[metric.Extra].Format(data[metric.Extra]):"";
+        double trend=Config.MetricStyle==0?0:Config.MetricStyle==2?2:SizeUnit*.39;
+        double room=Math.Max(1,width-Math.Min(width*.16,21));
+        double line=Math.Max(1,ActualHeight-trend-3);
+        // Decide line breaks once by available space, never by the sampled value.
+        bool stack=anyPair && room<SizeUnit*4.5 && line>=20;
+        double size=Math.Min(SizeUnit*.79,Math.Min(room/(stack?5.4:anyPair?7.7:5.2),line/(stack?2.5:1.3)));
+        var labels=new Canvas{Width=room,Height=size*(stack?2.45:1.28),HorizontalAlignment=HorizontalAlignment.Center};
+        if(stack) {
+            SummaryLabel(labels,title,0,0,room,size*.81,TextAlignment.Center,.8);
+            double split=paired?room*.45:room;
+            SummaryLabel(labels,value,0,size*1.07,split,size,paired?TextAlignment.Right:TextAlignment.Center,1);
+            if(paired) SummaryLabel(labels,heat,room*.55,size*1.15,room*.45,size*.86,TextAlignment.Left,.84);
+        } else {
+            double block=Math.Min(room,size*(paired?7.7:5.2));
+            double start=(room-block)*.5;
+            double end=block*(paired?.575:1);
+            double titleWidth=block*(paired?.25:.4);
+            SummaryLabel(labels,title,start,size*.09,titleWidth,size*.86,TextAlignment.Left,.82);
+            SummaryLabel(labels,value,start+titleWidth,0,end-titleWidth,size,TextAlignment.Right,1);
+            if(paired) SummaryLabel(labels,heat,start+end,size*.09,block-end,size*.86,TextAlignment.Right,.82);
+        }
+        group.Children.Add(labels);
+        if(trend>0) group.Children.Add(Trend(metric,history,room,trend));
+        return group;
+    }
+    void SummaryLabel(Canvas row,string text,double x,double y,double width,double size,TextAlignment align,double opacity) {
+        var label=Text(text,width,true);
+        label.Width=width;
+        label.FontSize=Math.Min(size,width/(.56*Math.Max(1,text.Length)));
+        label.TextTrimming=TextTrimming.None;
+        label.TextAlignment=align;
+        label.Margin=new Thickness(0);
+        label.Opacity=opacity;
+        Canvas.SetLeft(label,x);
+        Canvas.SetTop(label,y+(size-label.FontSize)*.6);
+        row.Children.Add(label);
     }
     static FrameworkElement Trend(Metric metric,MonitorHistory history,double width,double height) {
         width=Math.Max(1,width);

@@ -164,7 +164,7 @@ partial class ControlCenter {
         if(slot.Modules.Contains(BarModule.Performance)) {
             Choice("性能摘要",new[]{"数字","折线","进度条"},bar.MetricStyle,i=>{bar.MetricStyle=i;BarChanged(false);});
             var metrics=WrappingLine("监测指标");
-            foreach(string key in new[]{"CPU","GPU","RAM","DISK","TX","RX"}) {
+            foreach(string key in new[]{"CPU","GPU","RAM","DISK","TX","RX","CPU °C","GPU °C","SSD °C","MB °C"}) {
                 metrics.Children.Add(ActionButton(key,()=>{
                     if(bar.Metrics.Contains(key)) {
                         if(bar.Metrics.Length>1) bar.Metrics=bar.Metrics.Where(k=>k!=key).ToArray();

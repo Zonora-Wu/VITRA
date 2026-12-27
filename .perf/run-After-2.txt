@@ -1,1 +1,0 @@
-300 frames: 12502 ms wall, 62 ms update wall, 12529032 UI bytes, 2 Gen0, 98222080 peak WS

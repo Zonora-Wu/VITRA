@@ -113,7 +113,7 @@ partial class ControlCenter {
             card.MouseEnter+=(o,e)=>card.BorderBrush=green;
             card.MouseLeave+=(o,e)=>card.BorderBrush=Brushes.Transparent;
             card.MouseLeftButtonDown+=(o,e)=>StartWidgetDrag(e,type,-1);
-            if(type==WidgetLayout.Pet) card.ToolTip="拖入槽位启动原版 7paws";
+            if(type==WidgetLayout.Pet) card.ToolTip="预览显示静态图，副屏输出时运行 7paws";
             shelf.Children.Add(card);
         }
         options.Children.Add(shelf);
@@ -152,7 +152,7 @@ partial class ControlCenter {
                 if(type!=WidgetLayout.Pet) area.MouseLeftButtonDown+=(o,e)=>StartWidgetDrag(e,type,index);
                 else {
                     area.Cursor=Cursors.Arrow;
-                    area.ToolTip="右键点击原版猫咪打开设置，拖动下方名称换位";
+                    area.ToolTip="静态预览 · 拖动下方名称换位，右键点击副屏宠物打开设置";
                 }
                 var remove=SlotAction("×","移除"+WidgetNames[type],()=>ApplyWidgets(WidgetLayout.Place(s.Widgets,index,0,width)));
                 remove.Content=MorphIcons.View("x",ink,12);

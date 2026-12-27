@@ -29,7 +29,8 @@ partial class Board : FrameworkElement {
         "./smiley-sans-v2.0.1/SmileySans-Oblique.ttf#Smiley Sans");
     static readonly FontFamily[] Fonts={DefaultFont,new FontFamily("Arial"),new FontFamily("Consolas")};
     static readonly Brush white=Brushes.White;
-    static readonly Dictionary<string,Geometry> letters=new Dictionary<string,Geometry>();
+    static readonly Dictionary<string,Geometry>[] glyphs=new Dictionary<string,Geometry>[Fonts.Length];
+    static int glyphCount;
     // Keep the expensive text geometry on the WPF visual tree during animation.
     readonly DrawingVisual widgets=new DrawingVisual();
     readonly DrawingVisual clockLayer=new DrawingVisual();
@@ -77,9 +78,9 @@ partial class Board : FrameworkElement {
         TextAlignment alignment=TextAlignment.Center) {
         if(String.IsNullOrEmpty(text)) return;
         int theme=Sample==TypeSample?SampleTheme:Config.Theme;
-        string id=text+"|"+theme;
+        var letters=glyphs[theme] ?? (glyphs[theme]=new Dictionary<string,Geometry>());
         Geometry shape;
-        if(!letters.TryGetValue(id,out shape)) {
+        if(!letters.TryGetValue(text,out shape)) {
             var face=new Typeface(Fonts[theme],FontStyles.Normal,
                 theme==0?FontWeights.Normal:FontWeights.Bold,FontStretches.Normal);
             var label=new FormattedText(text,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,face,100,white,1);
@@ -87,8 +88,12 @@ partial class Board : FrameworkElement {
             if(shape.Bounds.IsEmpty) return;
             if(theme==2 && text.Length<12) shape=Pixelate(shape);
             shape.Freeze();
-            if(letters.Count>640) letters.Clear();
-            letters[id]=shape;
+            if(glyphCount>=640) {
+                foreach(var cache in glyphs) if(cache!=null) cache.Clear();
+                glyphCount=0;
+            }
+            letters[text]=shape;
+            glyphCount++;
         }
         var bounds=shape.Bounds;
         double scale=size/100;

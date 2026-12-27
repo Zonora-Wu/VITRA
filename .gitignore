@@ -1,0 +1,14 @@
+/.recovery/
+/.design/
+/.calendar-build/
+/dist/
+/VITRA-before-*.exe
+/VITRA-previous.exe
+/VITRA-running.exe
+/VITRA-Probe.exe
+/VITRA-Bench.exe
+/Calendar-preview.png
+/.perf/*
+!/.perf/*.csv
+!/.perf/pixels.txt
+!/.perf/*-window.txt

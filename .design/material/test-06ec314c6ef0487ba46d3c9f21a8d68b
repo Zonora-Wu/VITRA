@@ -1,7 +1,0 @@
-System.ArgumentException: 参数错误。
-
-Invalid argument to parameter value. Unsupported source brush type.
-   在 Windows.UI.Composition.CompositionMaskBrush.put_Source(CompositionBrush value)
-   在 WallpaperBlur.Start(Rectangle area, Int32 amount, Int32 finish)
-   在 ControlCenter.Verify(String file)
-   在 Program.Main(String[] args)

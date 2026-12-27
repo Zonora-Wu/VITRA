@@ -162,13 +162,18 @@ partial class ControlCenter : Window {
         bool widgetsVisible=live!=null || (show && !preview.OnlyKeys);
         bool smartActive=UpdateSmartBar(now,show,refresh);
         bool musicView=(widgetsVisible && Array.IndexOf(s.Widgets,WidgetLayout.Music)>=0) || musicPreview!=null || (show && page==3);
-        bool media=musicView || (smartActive && s.Bar.Has(BarModule.Music));
-        bool audioControls=media || (smartActive && s.Bar.Has(BarModule.System));
-        if(!testing) SyncPet(live,show);
+        bool media=musicView || smartActive;
+        bool audioControls=musicView || (smartActive && (s.Bar.Has(BarModule.System) || s.Bar.Has(BarModule.Music) || Board.Music.Playing));
+        if(!testing) SyncPet();
         bool performanceView=(widgetsVisible && Array.IndexOf(s.Widgets,3)>=0) || (show && page==3) || performancePreview!=null;
         bool monitor=performanceView;
         monitor|=smartActive && (s.Bar.Has(BarModule.Devices) || s.Bar.Has(BarModule.Performance));
-        if(!testing) HardwareMonitor.Shared.Configure(monitor?s.Performance.Interval:0);
+        if(!testing) {
+            var need=SensorNeeds.None;
+            if(performanceView) need|=ThermalSensors.Required(s.Performance.Items,s.Performance.Details);
+            if(smartActive && s.Bar.Has(BarModule.Performance)) need|=ThermalSensors.Required(s.Bar.Metrics,true);
+            HardwareMonitor.Shared.Configure(monitor?s.Performance.Interval:0,need);
+        }
         if(media && (refresh || !mediaWasActive)) Board.Music.Update();
         mediaWasActive=media;
         if(refresh && widgetsVisible) {

@@ -43,18 +43,29 @@ partial class ControlCenter {
         var original=s.Bar;
         s.Bar=new SmartSettings();
         try {
+            var center=new[]{BarModule.Performance};
+            assert(CenterPages.Next(-2,1,center,true,true)==-1,"agent to live media");
+            assert(CenterPages.Next(-1,1,center,true,true)==0,"media to pinned performance");
+            assert(CenterPages.Next(0,1,center,true,true)==-2,"performance to agent");
+            assert(CenterPages.Next(-2,-1,center,true,true)==0,"reverse center navigation");
+            assert(CenterPages.Next(-2,1,center,true,false)==0,"skip unavailable or side media");
+            assert(CenterPages.Next(0,1,center,false,true)==-1,"media without agent");
+            assert(CenterPages.Next(-1,1,new[]{BarModule.Music,BarModule.Empty,BarModule.System},true,true)==2,"skip duplicate media and empty");
             var bar=new SmartSettings();
             bar.Slots[0].Modules=new[]{BarModule.Music,BarModule.Launcher,BarModule.Performance};
             bar.Slots[1].Modules=new[]{BarModule.Music};
-            assert(bar.CenterModule(0,0,0,true,true)==BarModule.Empty,"left media takes precedence");
-            assert(bar.CenterModule(1,0,0,true,true)==BarModule.Music,"rotation restores center media");
-            assert(bar.CenterModule(0,0,0,true,false)==BarModule.Music,"left idle fallback");
-            assert(bar.CenterModule(0,0,0,false,false)==BarModule.Empty,"fixed preview deduplication");
+            assert(bar.CenterModule(0,0,0,true,true,true)==BarModule.Empty,"left media takes precedence");
+            assert(bar.CenterModule(1,0,0,true,true,true)==BarModule.Music,"rotation restores center media");
+            assert(bar.CenterModule(0,0,0,true,false,false)==BarModule.Empty,"idle center is blank");
+        assert(bar.CenterModule(1,0,0,false,true,false)==BarModule.Empty,"paused center is blank");
+        assert(bar.CenterModule(1,0,0,false,false,false)==BarModule.Empty,"no session without idle switching");
+        assert(bar.CenterModule(1,0,0,false,false,false,true)==BarModule.Music,"editor retains media slot");
+            assert(bar.CenterModule(0,0,0,false,false,false,true)==BarModule.Empty,"fixed preview deduplication");
             bar.Slots[2].Modules=new[]{BarModule.Music};
-            assert(bar.CenterModule(1,0,0,true,true)==BarModule.Empty,"right media takes precedence");
+            assert(bar.CenterModule(1,0,0,true,true,true)==BarModule.Empty,"right media takes precedence");
             bar.Slots[1].Modules=new[]{BarModule.Music,BarModule.Empty,BarModule.Shortcuts};
-            assert(bar.CenterModule(0,0,0,true,true)==BarModule.Shortcuts,"center non-media fallback");
-            assert(bar.CenterModule(0,2,0,true,true)==BarModule.Shortcuts,"explicit center selection");
+            assert(bar.CenterModule(0,0,0,true,true,true)==BarModule.Shortcuts,"center non-media fallback");
+            assert(bar.CenterModule(0,2,0,true,true,true)==BarModule.Shortcuts,"explicit center selection");
             SmartBar.DropModule(0,BarModule.Music);
             var media=s.Bar.Slots[0];
             assert(media.DisplayModule(0,true,false)==BarModule.Music,"idle media stays visible");
@@ -172,6 +183,31 @@ partial class ControlCenter {
         }));
         settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         assert(count==8 && performancePreview==null,"monitor dialog cleanup");
+        assert(ThermalSensors.Required(new[]{"CPU","RAM","DISK"},false)==SensorNeeds.None,"thermal demand disabled");
+        assert(ThermalSensors.Required(new[]{"CPU","GPU","SSD °C","FAN"},true)==SensorNeeds.All,"thermal demand");
+        var shared=AidaSensors.Parse("<temp><id>TCPUPKG</id><value>49.5</value></temp>"+
+            "<temp><id>TCC-1-2</id><value>48</value></temp><temp><id>TCC-1-1</id><value>51</value></temp>"+
+            "<temp><id>TMOBO</id><value>34</value></temp><fan><id>FCPU</id><value>1000</value></fan>");
+        assert(shared["CPU °C"]==49.5 && shared["MAX °C"]==51 && shared["MB °C"]==34 && shared["FAN"]==1000,"AIDA values");
+        var native=new HardwareSample();
+        SensorReader.Map("/intelcpu/0","Temperature","CPU Core #1 Distance to TjMax",65,native);
+        assert(double.IsNaN(native["CPU °C"]) && double.IsNaN(native["MAX °C"]),"temperature delta excluded");
+        SensorReader.Map("/intelcpu/0","Temperature","CPU Package",42,native);
+        native.CpuSource="LibreHardwareMonitor";
+        native.MergeMissing(shared);
+        assert(native["CPU °C"]==42 && native.CpuSource=="LibreHardwareMonitor" && native["FAN"]==1000,"native priority");
+        var temps=new HardwareSample();
+        temps["GPU °C"]=47.4;
+        var heat=new PerformanceFrame(s.Performance,MonitorHistory.Empty.Append(temps),Board.Now,new double[6]);
+        int cpuIndex=Array.IndexOf(s.Performance.Items,"CPU"),gpuIndex=Array.IndexOf(s.Performance.Items,"GPU");
+        assert(heat.ShowHeat(cpuIndex) && heat.Extra(cpuIndex)=="N/A" && heat.Extra(gpuIndex)=="47°C","temperature data and fallback");
+        s.Performance.Details=false;
+        heat=new PerformanceFrame(s.Performance,heat.History,Board.Now,new double[6]);
+        assert(!heat.ShowHeat(cpuIndex) && heat.Extra(gpuIndex)=="","hide paired temperatures");
+        s.Performance.Details=true;
+        s.Performance.Items[5]="GPU °C";
+        heat=new PerformanceFrame(s.Performance,heat.History,Board.Now,new double[6]);
+        assert(!heat.ShowHeat(gpuIndex) && heat.Extra(gpuIndex)=="","no duplicate temperature");
         assert(Metric.All["FAN"].Format(new HardwareSample()["FAN"])=="N/A","missing telemetry");
         s.Performance=original;
         RefreshOptions();
@@ -247,7 +283,11 @@ partial class ControlCenter {
         move(WidgetLayout.Pet,-1,0);
         assert(s.Widgets[0]==WidgetLayout.Pet,"pet drop");
         assert(File.Exists(SevenPaws.Executable),"upstream portable package");
-        assert(preview.PetAreas.Count==1 && !SevenPaws.ScreenSlot(preview).IsEmpty,"upstream window placement");
+        assert(preview.PetAreas.Count==1 && !preview.OriginalPet,"static pet preview");
+        if(output.View==null) {
+            SyncPet();
+            assert(hostedPetBoard==null && !preview.OriginalPet && !pet.Ready,"preview never hosts 7paws");
+        }
         move(WidgetLayout.Pet,-1,3);
         assert(s.Widgets.Count(type=>type==WidgetLayout.Pet)==1,"single upstream instance");
         ApplyWidgets(original);
@@ -524,6 +564,7 @@ partial class ControlCenter {
 static class Program {
     [STAThread]
     public static int Main(string[] args) {
+        if(args.Length==3 && args[0]=="cpu-sensors") return CpuAccess.Run(args[1],args[2]);
         if(args.Length>=2 && args[0]=="agent") return AgentFeed.Publish(args);
         bool test=args.Length>1 && args[0]=="test";
         try {
@@ -557,6 +598,6 @@ static class Program {
             if(test) File.WriteAllText(args[1],ex.ToString());
             else if(!args.Contains("guard")) MessageBox.Show(ex.Message,"VITRA");
             return 1;
-        } finally {SmartBar.Agent.Dispose();Board.Music.CancelDecode();AudioAnalyzer.Shared.Dispose();HardwareMonitor.Shared.Dispose();Desktop.Watch(null);}
+        } finally {CpuAccess.Stop();SmartBar.Agent.Dispose();Board.Music.CancelDecode();AudioAnalyzer.Shared.Dispose();HardwareMonitor.Shared.Dispose();Desktop.Watch(null);}
     }
 }

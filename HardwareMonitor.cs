@@ -16,9 +16,14 @@ sealed class HardwareMonitor : IDisposable {
     HardwareReader reader;
     int period,version;
     bool busy,disposed;
-    public void Configure(int interval) {
+    SensorNeeds requested;
+    public void Configure(int interval,SensorNeeds needs=SensorNeeds.All) {
         lock(sync) {
-            if(disposed || period==interval) return;
+            if(disposed) return;
+            if(requested!=needs || period!=interval)
+                CpuAccess.Demand(interval>0 && (needs&SensorNeeds.Cpu)!=0);
+            requested=needs;
+            if(period==interval) return;
             period=interval;
             version++;
             if(timer!=null) {
@@ -56,16 +61,21 @@ sealed class HardwareMonitor : IDisposable {
     }
     void Read(object state) {
         int generation,interval;
+        SensorNeeds needs;
         lock(sync) {
             if(busy || period==0) return;
             busy=true;
             generation=version;
+            needs=requested;
             interval=period;
         }
         try {
             bool reset=reader==null || history==MonitorHistory.Empty || Board.Now-history.Latest.Time>Math.Max(3500,interval*2.5);
-            if(reset) {Release();reader=new HardwareReader();}
-            var sample=reader.Read();
+            if(reset) {
+                if((needs&SensorNeeds.Cpu)!=0 && !CpuAccess.Running) CpuAccess.WakeService();
+                Release();reader=new HardwareReader();
+            }
+            var sample=reader.Read(needs);
             lock(sync) if(generation==version)
                 history=(reset?MonitorHistory.Empty:history).Append(sample);
         } catch(Exception error) {Debug.WriteLine(error);}
@@ -121,7 +131,8 @@ sealed class HardwareReader : IDisposable {
             catch(Exception) {counters.Add(null);}
         }
     }
-    public HardwareSample Read() {
+    public HardwareSample Read(SensorNeeds needs=SensorNeeds.All) {
+        sensors.Needs=needs;
         var sample=new HardwareSample();
         sample["UPTIME"]=GetTickCount64()/3600000.0;
         foreach(var read in readers) {

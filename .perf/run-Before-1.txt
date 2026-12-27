@@ -1,2 +1,0 @@
-300 frames: 12500 ms wall, 610 ms update wall, 132160672 UI bytes, 21 Gen0, 99323904 peak WS
-CPU seconds in 10s sample: 0

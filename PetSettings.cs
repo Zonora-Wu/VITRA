@@ -14,12 +14,16 @@ partial class Board {
 partial class ControlCenter {
     TextBlock petStatus;
     Board hostedPetBoard;
+    double nextPetCheck;
     public void ReleasePet() {pet.Dispose();}
-    void SyncPet(Board live,bool show) {
-        // The portable edition is single-instance. The selected output takes precedence.
-        Board target=live??(show && !preview.OnlyKeys?preview:null);
-        Rect area=target!=null && Array.IndexOf(s.Widgets,WidgetLayout.Pet)>=0?SevenPaws.ScreenSlot(target):Rect.Empty;
-        pet.Sync(area);
+    string PetStatus {get {return output.View==null?"静态预览 · 开启副屏输出后运行":pet.Message;}}
+    void SyncPet() {
+        // The configuration preview always uses the cached thumbnail.
+        Board target=output.View!=null && Array.IndexOf(s.Widgets,WidgetLayout.Pet)>=0?output.View:null;
+        // Slot locking is event-driven. Avoid polling the native window at animation FPS.
+        if(target==hostedPetBoard && (target==null || (pet.Ready && !keysDirty && Board.Now<nextPetCheck))) return;
+        pet.Sync(target==null?Rect.Empty:SevenPaws.ScreenSlot(target));
+        nextPetCheck=Board.Now+100;
         if(hostedPetBoard!=null && hostedPetBoard!=target) {
             hostedPetBoard.OriginalPet=false;
             hostedPetBoard.RefreshWidgets();
@@ -29,14 +33,14 @@ partial class ControlCenter {
             target.OriginalPet=pet.Ready;
             target.RefreshWidgets();
         }
-        if(petStatus!=null && petStatus.Text!=pet.Message) petStatus.Text=pet.Message;
+        if(petStatus!=null && petStatus.Text!=PetStatus) petStatus.Text=PetStatus;
     }
     void OriginalPetOptions() {
         petStatus=null;
         if(!s.Widgets.Contains(WidgetLayout.Pet)) return;
         var row=Line("7paws");
-        petStatus=Label(pet.Message,14,muted);
+        petStatus=Label(PetStatus,14,muted);
         row.Children.Add(petStatus);
-        row.Children.Add(ActionButton("重新启动",()=>{pet.Dispose();Wake();}));
+        if(output.View!=null) row.Children.Add(ActionButton("重新启动",()=>{pet.Dispose();Wake();}));
     }
 }

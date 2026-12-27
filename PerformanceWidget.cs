@@ -99,6 +99,8 @@ sealed class PerformanceFrame {
     public readonly PerformanceSettings Settings;
     public readonly MonitorHistory History;
     public readonly Metric[] Items;
+    public readonly bool HasExtras;
+    readonly string[] extras;
     public readonly Brush Ink,Dim,Track,Background,Accent;
     public readonly double Now;
     public readonly double[] Positions;
@@ -110,6 +112,12 @@ sealed class PerformanceFrame {
     public PerformanceFrame(PerformanceSettings settings,MonitorHistory history,double now,double[] positions) {
         Settings=settings;History=history;Now=now;Positions=positions;
         Items=settings.Items.Select(key=>Metric.All[key]).ToArray();
+        extras=new string[Items.Length];
+        for(int i=0;i<Items.Length;i++) {
+            string key=Items[i].Extra;
+            extras[i]=!settings.Details || key==null || settings.Items.Contains(key)?"":Metric.All[key].Format(history.Latest[key]);
+            HasExtras|=extras[i].Length>0;
+        }
         bool dark=settings.Opacity==0 || !settings.FollowTheme || Board.ClockNight;
         Background=dark?ClockFace.Paint("#111114",Brushes.Black):Brushes.WhiteSmoke;
         Ink=dark?Brushes.White:ClockFace.Paint("#1D1D1F",Brushes.Black);
@@ -140,9 +148,14 @@ sealed class PerformanceFrame {
         Label(metric.Key,10,y,16,Dim,width);
     }
     public string Text(int i) {return Items[i].Format(Value(i));}
-    public string Extra(int i) {
-        string key=Items[i].Extra;
-        return !Settings.Details || key==null?"":Metric.All[key].Format(History.Latest[key]);
+    public string Extra(int i) {return extras[i];}
+    public bool ShowHeat(int i) {
+        return Items[i].HasThermalReading && extras[i].Length>0;
+    }
+    public Brush ExtraInk(int i) {
+        if(Extra(i).Length==0 || !Metric.All[Items[i].Extra].Temperature) return Dim;
+        int status=Warning(Metric.All[Items[i].Extra]);
+        return status==2?Hot:status==1?Warm:Dim;
     }
     public double Limit(Metric m) {return m.Temperature?Settings.TempLimit:Settings.LoadLimit;}
     public int Warning(Metric m) {

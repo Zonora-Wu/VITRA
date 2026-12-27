@@ -1,6 +1,7 @@
 param([string]$OutputFile = 'VITRA.exe',[switch]$Benchmark)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+& ".\tools\BuildCpuService.ps1"
 $fx = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $branding = @('/win32icon:assets\vitra.ico', '/resource:VITRA_03.png,VITRA.Logo.png', '/resource:assets\keyboard.png,VITRA.Keyboard.png')
 $audioLibrary = 'third_party\NAudio\NAudio.dll'
@@ -13,7 +14,7 @@ $references = @('PresentationCore','WindowsBase','PresentationFramework') | ForE
 $references += "/r:$env:WINDIR\System32\WinMetadata\Windows.Devices.winmd"
 $references += @('Foundation','Media','Storage','System','Graphics','UI') | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }
 $references += @('/r:System.Runtime.Serialization.dll','/r:System.Numerics.dll','/r:System.Numerics.Vectors.dll')
-$references += '/r:System.Web.Extensions.dll'
+$references += @('/r:System.Web.Extensions.dll','/r:third_party\LibreHardwareMonitor\LibreHardwareMonitorLib.dll')
 if ($Benchmark) {
     if ($OutputFile -eq 'VITRA.exe') { $OutputFile = 'VITRA-Bench.exe' }
     $references += @('/main:VitraBench','/target:exe','tools\VitraBench.cs')

@@ -19,8 +19,6 @@ public class Settings {
     public int WallpaperStrength=45,WallpaperFinish;
     public int InterfaceColor,GlassTransparency=24;
     public bool UseGlass=true,TrayThemes=true,TrayLighting=true,TrayContent=true;
-    public bool PetMouse=true,PetKeyboard=true;
-    public int PetSleepMinutes=5;
     public string Target="",Accent="#87EB00";
     public bool Adapt=true,Output=false,HideContent=false,HideBar=true,Glow=true,Ripple=true,Fade=true,AutoStart=false;
     public int Theme=0,Mode=0,PoseIndex=0,WidgetFinish=2;

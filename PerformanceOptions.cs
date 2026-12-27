@@ -10,13 +10,48 @@ using Forms=System.Windows.Forms;
 partial class ControlCenter {
     Board performancePreview;
     StackPanel performanceControls;
+    TextBlock cpuStatus;
+    Button cpuButton;
+    bool serviceActive,serviceInstalled,managingService;
+    double nextCpuStatus;
+    void RefreshCpuStatus() {
+        if(cpuStatus==null || Board.Now<nextCpuStatus) return;
+        nextCpuStatus=Board.Now+500;
+        var sample=HardwareMonitor.Shared.History.Latest;
+        bool running=CpuAccess.Running;
+        cpuStatus.Text=managingService?"正在更新服务…":sample.CpuSource!=null?
+            sample.CpuSource+"  "+Metric.All["CPU °C"].Format(sample["CPU °C"]):
+            serviceActive?"服务运行中 · 暂无读数":serviceInstalled?"服务已停用":
+            running?"正在等待传感器读数…":CpuAccess.Elevated?"未读取到温度，请检查 PawnIO":"未安装温度服务";
+        if(cpuButton!=null) cpuButton.Content=running?"停止授权":"仅本次授权";
+    }
+    async void ManageSensors(string operation) {
+        if(managingService) return;
+        var dialog=Window.GetWindow(performanceControls);
+        if(operation=="Uninstall" && MessageBox.Show(dialog,"卸载 VITRA 温度服务？PawnIO 驱动将保留。","系统性能",
+            MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes) return;
+        managingService=true;
+        try {
+            await System.Threading.Tasks.Task.Run(()=>CpuAccess.Manage(operation));
+            if(operation=="Install" || operation=="Enable") CpuAccess.Stop();
+        } catch(System.ComponentModel.Win32Exception ex) {
+            if(ex.NativeErrorCode!=1223) MessageBox.Show(this,ex.Message,"温度服务");
+        } catch(Exception ex) {MessageBox.Show(this,ex.Message,"温度服务");}
+        finally {
+            managingService=false;
+            if(performanceControls!=null) PerformanceOptions();
+        }
+    }
     int UpdatePerformance(bool show,Board live) {
         int interval=250;
         if(live!=null) interval=Math.Min(interval,live.RefreshPerformance());
         if(show) interval=Math.Min(interval,preview.RefreshPerformance());
         if(show && page==3)
             foreach(var sample in widgetSamples) if(sample.Sample==3) sample.RefreshPerformance();
-        if(performancePreview!=null) interval=Math.Min(interval,performancePreview.RefreshPerformance());
+        if(performancePreview!=null) {
+            interval=Math.Min(interval,performancePreview.RefreshPerformance());
+            RefreshCpuStatus();
+        }
         return interval;
     }
     void OpenPerformanceSettings() {
@@ -51,6 +86,7 @@ partial class ControlCenter {
         } finally {
             performancePreview=null;
             performanceControls=null;
+            cpuStatus=null;cpuButton=null;
             RefreshOptions();
         }
     }
@@ -135,6 +171,32 @@ partial class ControlCenter {
             MonitorChoice("字符进度条",new[]{"显示","隐藏"},p.Bars?0:1,i=>p.Bars=i==0);
         bool palette=p.Style==PerformanceStyle.Matrix || p.Style==PerformanceStyle.Terminal;
         if(palette) MonitorChoice("显示颜色",new[]{"单色","复古绿","自定义"},p.Palette,i=>p.Palette=i);
+        cpuStatus=null;cpuButton=null;
+        serviceInstalled=CpuAccess.Installed;
+        serviceActive=CpuAccess.ServiceActive;
+        var sensors=Line("CPU 温度",performanceControls);
+        cpuStatus=Label("",13,muted);
+        cpuStatus.Width=238;
+        sensors.Children.Add(cpuStatus);
+        if(serviceInstalled) {
+            sensors.Children.Add(ActionButton(serviceActive?"停用服务":"启用服务",()=>ManageSensors(serviceActive?"Disable":"Enable")));
+            sensors.Children.Add(ActionButton("卸载服务",()=>ManageSensors("Uninstall")));
+        } else {
+            sensors.Children.Add(ActionButton("安装温度服务",()=>ManageSensors("Install")));
+            if(!CpuAccess.Elevated) {
+                cpuButton=ActionButton("仅本次授权",()=>{
+                    try {
+                        if(CpuAccess.Running) CpuAccess.Stop();
+                        else CpuAccess.Start();
+                    } catch(Exception ex) {MessageBox.Show(this,ex.Message,"CPU 温度");}
+                    nextCpuStatus=0;
+                    RefreshCpuStatus();
+                });
+                sensors.Children.Add(cpuButton);
+            }
+        }
+        nextCpuStatus=0;
+        RefreshCpuStatus();
         MetricOptions();
         MonitorChoice("辅助信息",new[]{"显示","隐藏"},p.Details?0:1,i=>p.Details=i==0);
         var intervals=new[]{500,1000,2000};

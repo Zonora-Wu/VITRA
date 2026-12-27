@@ -1,0 +1,18 @@
+Source: https://api.nuget.org/v3-flatcontainer/ (unmodified binaries)
+LibreHardwareMonitorLib 0.9.6 net472 MPL-2.0 https://github.com/LibreHardwareMonitor/LibreHardwareMonitor
+System.Memory 4.6.3 net462 MIT https://github.com/dotnet/maintenance-packages
+System.Runtime.CompilerServices.Unsafe 6.1.2 net462 MIT https://github.com/dotnet/maintenance-packages
+HidSharp 2.6.4 net35 LICENSE.txt https://software.seekye.com/hidsharp
+BlackSharp.Core 1.0.7 net472 MPL-2.0 https://github.com/Blacktempel/BlackSharp
+RAMSPDToolkit-NDD 1.4.2 net472 MPL-2.0 https://github.com/Blacktempel/RAMSPDToolkit
+DiskInfoToolkit 1.1.2 net472 MPL-2.0 https://github.com/Blacktempel/DiskInfoToolkit
+System.Buffers 4.6.1 net462 MIT https://github.com/dotnet/maintenance-packages
+System.Numerics.Vectors 4.6.1 net462 MIT https://github.com/dotnet/maintenance-packages
+
+MPL-2.0 source (unchanged, available at these exact revisions)
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/3d331e3370efb858411f19511373eff65a218701
+https://github.com/Blacktempel/BlackSharp/tree/c70b735c6cec123ee8a046ac4a0bc6c606f52cf0
+https://github.com/Blacktempel/DiskInfoToolkit/tree/25319eae5781e75bcf141e844ceab2afe94d40ea
+https://github.com/Blacktempel/RAMSPDToolkit/tree/3b47b960e0830fef344624ad5e389675d5f0a1ce
+Distribute this directory with VITRA.exe under third_party/LibreHardwareMonitor.
+

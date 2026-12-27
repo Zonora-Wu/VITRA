@@ -25,6 +25,7 @@ sealed class Metric {
     public readonly string Key,Name,Unit,Extra;
     public readonly double Scale;
     public bool Load {get {return Unit=="%" && Key!="BAT";}}
+    public bool HasThermalReading {get {return Key=="CPU" || Key=="GPU";}}
     public bool Temperature {get {return Unit=="°C";}}
     Metric(string key,string name,string unit,double scale=100,string extra=null) {
         Key=key;Name=name;Unit=unit;Scale=scale;Extra=extra;
@@ -50,7 +51,10 @@ sealed class Metric {
         new Metric("CAP","系统盘总容量","GiB",1024);
         new Metric("READ","系统盘读取","MiB/s",1000);
         new Metric("WRITE","系统盘写入","MiB/s",1000);
-        new Metric("SSD °C","磁盘温度","°C");
+        new Metric("SSD °C","SSD 温度（最高）","°C");
+        new Metric("MB °C","主板温度","°C");
+        new Metric("MAX °C","CPU 核心最高温度","°C");
+        new Metric("VRM °C","供电温度","°C");
         new Metric("TX","上传速度","MiB/s",125,"TX SUM");
         new Metric("RX","下载速度","MiB/s",125,"RX SUM");
         new Metric("TX SUM","累计上传","GiB",1024);
@@ -67,7 +71,7 @@ sealed class Metric {
     public string Number(double value) {
         if(double.IsNaN(value)) return "N/A";
         if(Key=="CHARGE") return value==1?"ON":"OFF";
-        return value.ToString(value>=100 || Unit=="%" || Unit=="RPM"?"0":value<1 && value>0?"0.00":"0.0",CultureInfo.InvariantCulture);
+        return value.ToString(value>=100 || Temperature || Unit=="%" || Unit=="RPM"?"0":value<1 && value>0?"0.00":"0.0",CultureInfo.InvariantCulture);
     }
     public string Format(double value) {return Number(value)+(double.IsNaN(value)?"":Unit);}
     public double Fraction(double value,HardwareSample data) {
@@ -80,6 +84,13 @@ sealed class Metric {
 
 sealed class HardwareSample {
     public readonly double Time=Board.Now;
+    public string CpuSource;
+    public void MergeMissing(HardwareSample source) {
+        foreach(var pair in source.values) if(!values.ContainsKey(pair.Key)) {
+            this[pair.Key]=pair.Value;
+            if(pair.Key=="CPU °C") CpuSource=source.CpuSource;
+        }
+    }
     readonly Dictionary<string,double> values=new Dictionary<string,double>();
     public double this[string key] {
         get {double v;return key!=null && values.TryGetValue(key,out v)?v:double.NaN;}

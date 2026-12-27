@@ -6,10 +6,11 @@ using System.Linq;
 sealed class MonoPerformance : GridPerformance {
     protected override void Cell(PerformanceFrame f,int i) {
         var m=f.Items[i];
-        f.HardwareLabel(i,-37);
-        f.Label(m.Number(f.Value(i)),0,-4,42,f.Color(i),94);
-        f.Label(m.Unit,0,23,14,f.Dim,92);
-        f.Label(f.Extra(i),0,45,13,f.Dim,90);
+        f.HardwareLabel(i,-38);
+        bool smallUnit=m.Unit=="%" || m.Temperature;
+        f.Label(smallUnit?f.Text(i):m.Number(f.Value(i)),0,smallUnit?-2:-7,smallUnit?37:36,f.Color(i),94);
+        if(!smallUnit && !double.IsNaN(f.Value(i))) f.Label(m.Unit,0,17,12,f.Dim,92);
+        f.Label(f.Extra(i),0,39,15,f.ExtraInk(i),90);
     }
 }
 sealed class RingPerformance : GridPerformance {
@@ -17,7 +18,8 @@ sealed class RingPerformance : GridPerformance {
         var c=new Point(0,-11);
         Arc(f,c,38,0,1,6,f.Track);
         Arc(f,c,38,0,f.Positions[i],6,f.Color(i));
-        f.Label(f.Text(i),0,-11,21,f.Ink,64);
+        f.Label(f.Text(i),0,f.Extra(i).Length>0?-19:-11,20,f.Ink,60);
+        f.Label(f.Extra(i),0,1,13,f.ExtraInk(i),52);
         f.HardwareLabel(i,45);
     }
 }
@@ -36,10 +38,14 @@ sealed class GaugePerformance : GridPerformance {
             f.Dc.DrawLine(new Pen(f.Color(i),2),c,Polar(c,33,-.29+.58*f.Positions[i]));
             f.Dc.DrawEllipse(f.Color(i),null,c,3,3);
         }
-        f.Label(m.Key,0,-51,12,f.Dim,90);
+        f.Label(m.Key,0,-50,14,f.Dim,90);
         f.Label(f.Text(i),0,24,20,f.Ink,92);
-        if(f.Settings.Details && (m.Load || m.Temperature))
-            f.Label("< "+m.Format(limit*.85),0,45,12,f.Dim,92);
+        string range=f.Settings.Details && (m.Load || m.Temperature)?"<"+m.Format(limit*.85):"";
+        string extra=f.Extra(i);
+        if(extra.Length>0 && range.Length>0) {
+            f.Label(extra,-3,46,12,f.ExtraInk(i),44,TextAlignment.Right);
+            f.Label(range,3,46,12,f.Dim,44,TextAlignment.Left);
+        } else f.Label(extra+range,0,46,12,f.ExtraInk(i),92);
     }
 }
 sealed class LinearPerformance : PerformanceFace {
@@ -49,7 +55,7 @@ sealed class LinearPerformance : PerformanceFace {
             double y=84+step*(i-(f.Count-1)/2.0);
             double size=Math.Min(18,step*.48);
             f.Label(f.Items[i].Key,14,y-6,size,f.Ink,83,TextAlignment.Left);
-            f.Label(f.Extra(i),150,y-6,size*.88,f.Dim,98);
+            f.Label(f.Extra(i),196,y-6,size*.86,f.ExtraInk(i),96,TextAlignment.Right);
             f.Label(f.Text(i),306,y-6,size,f.Color(i),96,TextAlignment.Right);
             double height=Math.Min(8,step*.18);
             int count=f.Settings.Segments?40:1;
@@ -68,14 +74,15 @@ sealed class LinearPerformance : PerformanceFace {
 sealed class MatrixPerformance : PerformanceFace {
     public override void Draw(PerformanceFrame f) {
         double step=Math.Min(65,150.0/f.Count);
-        double pitch=Math.Min(7.5,step/5.5);
+        double pitch=Math.Min(f.HasExtras?5.65:7.5,step/6.1);
         for(int i=0;i<f.Count;i++) {
             double y=84+step*(i-(f.Count-1)/2.0);
-            f.Label(f.Items[i].Key,10,y,16,f.Accent,61,TextAlignment.Left);
-            f.Label(f.Text(i),310,y,16,f.Accent,68,TextAlignment.Right);
+            f.Label(f.Items[i].Key,10,y,15,f.Accent,f.HasExtras?48:61,TextAlignment.Left);
+            f.Label(f.Extra(i),249,y,13,f.ExtraInk(i),60,TextAlignment.Right);
+            f.Label(f.Text(i),310,y,16,f.Accent,f.HasExtras?54:68,TextAlignment.Right);
             int active=(int)Math.Round(f.Positions[i]*100);
             for(int j=0;j<100;j++) {
-                var p=new Point(157+(j/5-9.5)*pitch,y+(2-j%5)*pitch);
+                var p=new Point((f.HasExtras?124:157)+(j/5-9.5)*pitch,y+(2-j%5)*pitch);
                 double r=pitch*.37;
                 var ink=j<active?f.Accent:f.Track;
                 if(f.Settings.RoundDots) f.Dc.DrawEllipse(ink,null,p,r,r);
@@ -96,8 +103,9 @@ sealed class OrbitPerformance : PerformanceFace {
             Arc(f,center,r,0,f.Positions[i],step*.65,ink);
             double y=84+Math.Min(34,146.0/f.Count)*(i-(f.Count-1)/2.0);
             f.Dc.DrawEllipse(ink,null,new Point(174,y),3,3);
-            f.Label(f.Items[i].Key,184,y,15,f.Dim,54,TextAlignment.Left);
-            f.Label(f.Text(i),310,y,16,f.Ink,68,TextAlignment.Right);
+            f.Label(f.Items[i].Key,183,y,14,f.Dim,f.HasExtras?36:54,TextAlignment.Left);
+            f.Label(f.Extra(i),265,y,12,f.ExtraInk(i),42,TextAlignment.Right);
+            f.Label(f.Text(i),313,y,16,f.Ink,f.HasExtras?43:68,TextAlignment.Right);
         }
         int primary=f.Settings.Primary;
         f.Label(f.Items[primary].Key,83,74,12,f.Dim,48);
@@ -115,8 +123,8 @@ sealed class TerminalPerformance : PerformanceFace {
                 string bar="["+new string('#',n)+new string('-',9-n)+"]";
                 f.Label(bar,122,y,14,f.Accent,88);
             }
-            f.Label(f.Text(i),f.Settings.Bars?236:175,y,15,f.Accent,f.Settings.Bars?67:98,TextAlignment.Right);
-            f.Label(f.Extra(i),311,y,13,f.Dim,71,TextAlignment.Right);
+            f.Label(f.Text(i),f.HasExtras?232:311,y,15,f.Accent,f.Settings.Bars?62:110,TextAlignment.Right);
+            f.Label(f.Extra(i),311,y,13,f.ExtraInk(i),72,TextAlignment.Right);
         }
     }
 }
@@ -145,15 +153,20 @@ sealed class GraphPerformance : PerformanceFace {
             double bottom=y+step-(compact && f.Settings.Details?15:5);
             double top=y+(compact?15:f.Settings.Details?16:2);
             if(compact) {
-                f.Label(m.Key,left-19,y+5,11,f.Dim,57,TextAlignment.Left);
-                f.Label(f.Text(i),right-3,y+5,12,f.Color(i),80,TextAlignment.Right);
+                f.Label(m.Key,left-19,y+5,11,f.Dim,f.HasExtras?39:57,TextAlignment.Left);
+                f.Label(f.Extra(i),right-51,y+5,11,f.ExtraInk(i),45,TextAlignment.Right);
+                f.Label(f.Text(i),right,y+5,12,f.Color(i),f.HasExtras?46:76,TextAlignment.Right);
             } else {
-                f.Label(m.Key,9,y+step*.25,14,f.Dim,64,TextAlignment.Left);
-                f.Label(f.Text(i),9,y+step*.68,16,f.Color(i),65,TextAlignment.Left);
+                double mid=y+step*.5;
+                f.Label(m.Key,9,mid-11,13,f.Dim,69,TextAlignment.Left);
+                f.Label(f.Text(i),9,mid+8,19,f.Color(i),69,TextAlignment.Left);
+                f.Label(f.Extra(i),left,y+6,12,f.ExtraInk(i),58,TextAlignment.Left);
             }
             if(f.Settings.Details) {
-                string stats=n==0?"AVG N/A   MAX N/A":"AVG "+m.Format(sum/n)+"   MAX "+m.Format(max);
-                f.Label(stats,right,compact?bottom+7:y+6,compact?9:11,f.Dim,compact?140:190,TextAlignment.Right);
+                double statsY=compact?bottom+7:y+6;
+                double span=compact?70:f.HasExtras?67:98;
+                f.Label("AVG "+(n==0?"N/A":m.Format(sum/n)),right-span,statsY,compact?9:10,f.Dim,span-4,TextAlignment.Right);
+                f.Label("MAX "+(n==0?"N/A":m.Format(max)),right,statsY,compact?9:10,f.Dim,span-4,TextAlignment.Right);
             }
             if(n>0) f.Label(m.Number(ceiling),left-3,top+3,9,f.Dim,compact?19:29,TextAlignment.Right);
             f.Dc.DrawLine(new Pen(f.Track,1),new Point(left,bottom),new Point(right,bottom));

@@ -1,6 +1,6 @@
 # VITRA 运行性能复测
 
-本轮针对 Windows 桌面应用，不涉及 Blender 资产、第三方宠物程序内部代码或固件。基线保存在 .perf/before。所有结果来自本机 x64、.NET Framework、优化构建。原有动画节奏、监测间隔选项和可选视觉效果均保留。
+本轮针对 Windows 桌面应用，不涉及 Blender 资产、第三方宠物程序内部代码或固件。基线数据保存在 .perf/Before.csv。所有结果来自本机 x64、.NET Framework、优化构建。原有动画节奏、监测间隔选项和可选视觉效果均保留。
 
 ## 300 次组件更新
 
@@ -44,4 +44,4 @@
 .\Test-Agents.ps1 -Exe VITRA.exe
 ```
 
-旧版完整程序为同目录 VITRA-before-performance-pass.exe。恢复时先在托盘退出应用，再用旧文件副本替换 VITRA.exe。用户设置格式未变。
+历史版本可通过 Git 中对应提交恢复。
