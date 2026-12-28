@@ -62,6 +62,53 @@ partial class ControlCenter {
                 using(var stream=System.IO.File.Create(imagePath)) encoder.Save(stream);
             }
         }
+        foreach(var effect in new[]{LightingEffect.Sonar,LightingEffect.Frost,LightingEffect.Comet,LightingEffect.Wake,
+            LightingEffect.Aurora,LightingEffect.Ember,LightingEffect.Curtain,LightingEffect.Impact,
+            LightingEffect.Domino,LightingEffect.Fingertip,LightingEffect.Sparks,LightingEffect.Pulse}) {
+            layer.Enabled=true;layer.Effect=effect;
+            layer.WaterDefaults();
+            var reaction=new LightingEngine();
+            reaction.CaptureInput(profile,1);
+            reaction.Waves.Add(layout.Find(65).Physical,1);
+            reaction.Waves.Add(layout.Find(65).Physical,1.08);
+            reaction.Waves.Add(layout.Find(72).Physical,1.08);
+            int previous=-1;
+            foreach(double time in new[]{1.22,1.47,15.0}) {
+                reaction.Render(profile,time,.016);
+                if(layer.Audio && time<2) {
+                    // An isolated calibration impulse exercises the FFT without playing audio.
+                    var samples=new NAudio.Dsp.Complex[AudioBlock.Size];
+                    samples[1024].X=1;
+                    var block=new AudioBlock(samples,new NAudio.Dsp.Complex[AudioBlock.Size],48000,1,0);
+                    reaction.Beats.Clear();
+                    reaction.Beats.Update(block,1.08);
+                    reaction.Beats.Update(block,1.09);
+                    assert(reaction.Beats.Count==1,"one onset per audio block");
+                }
+                if(time==15 && effect==LightingEffect.Aurora) layer.Enabled=false;
+                using(var dc=visual.RenderOpen()) water.Draw(dc,profile,viewport,40,points,reaction);
+                var bitmap=new RenderTargetBitmap(720,320,96,96,PixelFormats.Pbgra32);
+                bitmap.Render(visual);
+                var data=new int[720*320];
+                bitmap.CopyPixels(data,720*4,0);
+                int lit=0;
+                for(int i=0;i<data.Length;i++) if(data[i]!=0) {
+                    lit++;
+                    if(i/720<40 || i/720>=280) throw new Exception("screen effect clip "+effect);
+                }
+                if(time==15) assert(lit==0 && (layer.Audio || !reaction.Animate(profile,time)),"clear "+effect);
+                else assert(lit>20 && (lit!=previous || effect==LightingEffect.Aurora),"animated pixels "+effect+" "+lit);
+                previous=lit;
+                string folder=Environment.GetEnvironmentVariable("VITRA_REACTION_PREVIEW");
+                if(time==1.22 && !String.IsNullOrEmpty(folder)) {
+                    var encoder=new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using(var stream=System.IO.File.Create(System.IO.Path.Combine(folder,effect+".png"))) encoder.Save(stream);
+                }
+            }
+        }
+        layer.Effect=LightingEffect.Water;
+        layer.WaterDefaults();
         VerifyWaterCoverage(assert,device,layout);
         assert(engine.Animate(profile,2.7) && !engine.Animate(profile,4.3),"default slower wave");
         layer.Speed=.5;

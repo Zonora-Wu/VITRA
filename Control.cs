@@ -205,12 +205,9 @@ partial class ControlCenter : Window {
         bool lighting=engineActive && engine.Animate(Lighting,now/1000);
         if(engineActive && (lightingDirty || keysDirty || lighting || wasLighting)) {
             engine.Render(Lighting,now/1000,(now-last)/1000);
-            SwitchLight.Update(KeyboardLayout.All[Lighting.Layout],engine);
-            if(WaterHistory.Enabled(Lighting)) {
-                if(lightingEditor) lightingPreview.InvalidateVisual();
-                else if(show) preview.RefreshEffects();
-                if(live!=null && s.LightingEnabled) live.RefreshEffects();
-            }
+            if(lightingEditor) lightingPreview.InvalidateVisual();
+            else if(show) preview.RefreshEffects();
+            if(live!=null && s.LightingEnabled) live.RefreshEffects();
         }
         if(!engineActive && !lightingDirty) engine.ResetWater();
         lightingDirty=!engineActive;
@@ -226,6 +223,7 @@ partial class ControlCenter : Window {
         }
         int interval=lighting || pressing?16:(visible || saveAt<double.MaxValue?250:1000);
         interval=Math.Min(interval,UpdateMusic(audioControls,musicView,show,live,now,dt,audioLighting));
+        if(audioLighting) interval=Math.Min(interval,32);
         if(performanceView) interval=Math.Min(interval,UpdatePerformance(show,live));
         var time=DateTime.Now;
         if(clockPreview!=null) interval=Math.Min(interval,clockPreview.RefreshClocks(time,false));

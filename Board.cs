@@ -34,7 +34,6 @@ partial class Board : FrameworkElement {
     // Keep the expensive text geometry on the WPF visual tree during animation.
     readonly DrawingVisual widgets=new DrawingVisual();
     readonly DrawingVisual clockLayer=new DrawingVisual();
-    readonly DrawingVisual effects=new DrawingVisual();
     readonly DrawingVisual legends=new DrawingVisual();
     readonly VisualCollection layers;
     protected override int VisualChildrenCount { get { return layers.Count; } }
@@ -49,7 +48,7 @@ partial class Board : FrameworkElement {
     bool shift,ctrl,alt,caps,photoshop;
     double unit;
     public Board() {
-        layers=new VisualCollection(this){waves,widgets,musicLayer,clockLayer,performanceLayer,effects,legends};
+        layers=new VisualCollection(this){waves,widgets,musicLayer,clockLayer,performanceLayer,legends};
         ClipToBounds=true;
         BindMusicInput(this);
         MouseLeftButtonDown+=(s,e)=>{
@@ -143,12 +142,12 @@ partial class Board : FrameworkElement {
             LayoutReady();
         }
         if(OnlyWidgets) {
-            waves.Opacity=effects.Opacity=legends.Opacity=0;
+            waves.Opacity=legends.Opacity=0;
             return;
         }
         if(keyColors[0]==null)
             for(int i=0;i<keyColors.Length;i++) keyColors[i]=new SolidColorBrush(Colors.White);
-        waves.Opacity=effects.Opacity=legends.Opacity=1;
+        waves.Opacity=legends.Opacity=1;
         for(int i=0;i<positions.Length;i++) positions[i]=Position(i);
         RefreshKeys(true);
         RefreshEffects();
@@ -198,12 +197,12 @@ partial class Board : FrameworkElement {
     }
     public void RefreshEffects() {
         if(OnlyWidgets || keyColors[0]==null) return;
-        using(var context=effects.RenderOpen()) DrawEffects(context);
+        DrawEffects();
     }
     readonly WaterField water=new WaterField();
     readonly DrawingVisual waves=new DrawingVisual();
     bool wavesVisible;
-    void DrawEffects(DrawingContext context) {
+    void DrawEffects() {
         var s=Config;
         if(!s.LightingEnabled) {
             if(wavesVisible) using(waves.RenderOpen()) {}
@@ -224,20 +223,14 @@ partial class Board : FrameworkElement {
         }
         wavesVisible=hasWater;
         if(bottom<=top) return;
-        context.PushClip(new RectangleGeometry(area));
         for(int i=0;i<Keycap.All.Count;i++) {
             var key=layout.Find(Keycap.All[i].Code);
             if(key==null) continue;
-            Point center=positions[i];
-            double width=unit*(Keycap.All[i].Width-.1);
-            var bounds=new Rect(center.X-width/2,center.Y-unit*.44,width,unit*.88);
-            SwitchLight.For(key.Physical).Draw(context,bounds,unit);
             if(hasWater && !(s.KeyHighlight && (Keycap.All[i].Down || (Keycap.All[i].Code==20 && caps)))) {
                 var tint=(SolidColorBrush)water.Label(key.Physical,Brushes.White);
                 if(keyColors[i].Color!=tint.Color) keyColors[i].Color=tint.Color;
             }
         }
-        context.Pop();
     }
     void DrawLegends() {
         motion.Clear();

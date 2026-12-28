@@ -470,7 +470,6 @@ partial class ControlCenter {
             if(i==3) {barPreview.Refresh(true);UpdateLayout();}
             if(i==2) {
                 LightingEngine.Shared.Render(Lighting,0,1/60.0);
-                SwitchLight.Update(KeyboardLayout.All[Lighting.Layout],LightingEngine.Shared);
                 lightingPreview.InvalidateVisual();
             }
             assert((stage.Child==preview)==(i==1 || i==3 || i==4),"page preview "+i);

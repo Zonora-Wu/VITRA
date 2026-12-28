@@ -17,7 +17,7 @@ partial class ControlCenter {
         tap.Change(true,835);
         assert(Math.Abs(depth-tap.Depth(835))<.001,"continuous re-press");
         var engine=new LightingEngine();
-        var profile=new LightingProfile{Interaction=0};
+        var profile=new LightingProfile();
         var input=new IntPtr(-17);
         Desktop.Devices[input]=new HashSet<int>();
         try {
@@ -29,19 +29,13 @@ partial class ControlCenter {
                     key.Bounds.Width==cap.Width && key.Label==cap.Label,"switch mapping "+cap.Label);
             }
             VerifyWater(assert,input,ansi);
-            var response=new LightingProfile{Interaction=2};
-            Desktop.Devices[input].UnionWith(new[]{65,72});
-            engine.CaptureInput(response,1);
-            Desktop.Devices[input].Remove(65);
-            engine.CaptureInput(response,1.004);
-            engine.Render(response,1.016,.016);
-            assert(engine.Intensity[ansi.Find(65).Physical]>.9,"short tap");
-            engine.Render(response,2,.016);
-            assert(engine.Intensity[ansi.Find(72).Physical]==1 && engine.Intensity[ansi.Find(65).Physical]==0,"hold and fade");
             Desktop.Devices[input].Clear();
-            engine.Render(response,2.1,.016);
-            engine.Render(response,3,.016);
-            assert(!engine.Animate(response,3) && engine.Intensity.All(v=>v==0),"idle response");
+            var legacy=new System.Xml.Serialization.XmlSerializer(typeof(LightingProfile));
+            using(var reader=new StringReader("<LightingProfile><Layers><LightingLayer><Effect>Static</Effect></LightingLayer><LightingLayer><Effect>Frost</Effect><WaterFade>28</WaterFade></LightingLayer></Layers></LightingProfile>")) {
+                var migrated=(LightingProfile)legacy.Deserialize(reader);
+                migrated.Normalize();
+                assert(migrated.Layers.Length==1 && migrated.Layers[0].Effect==LightingEffect.Frost && migrated.Layers[0].WaterFade==28,"legacy mixed layers");
+            }
             foreach(var layout in KeyboardLayout.All) {
                 assert(layout.Keys.Count==layout.Keys.Select(k=>k.Physical).Distinct().Count(),"physical ID uniqueness");
                 foreach(var key in layout.Keys) {
@@ -57,35 +51,35 @@ partial class ControlCenter {
             var layer=profile.Layers[0];
             foreach(LightingEffect effect in Enum.GetValues(typeof(LightingEffect))) {
                 layer.Effect=effect;
-                layer.Mode=effect==LightingEffect.Ripple?2:0;
-                layer.Palette=effect==LightingEffect.Custom?0:2;
-                layer.Keys=new[]{new KeyPaint{Key=0,Color="#FFFFFF"}};
+                layer.WaterDefaults();
+                assert(profile.Copy().Layers[0].Effect==effect,"XML effect "+effect);
                 for(int layout=0;layout<KeyboardLayout.All.Length;layout++) {
                     profile.Layout=layout;
-                    bool lit=false;
-                    for(int j=0;j<240;j++) {
-                        if(j%60==1) Desktop.Devices[input].Add(65);
-                        if(j%60==30) Desktop.Devices[input].Clear();
-                        engine.Render(profile,frames++/60.0,1/60.0);
-                        lit|=engine.Colors.Take(KeyboardLayout.All[layout].Keys.Count).Any(c=>c.R>0 || c.G>0 || c.B>0);
-                    }
-                    if(effect==LightingEffect.Water) lit=engine.Waves.Count>0;
-                    assert(lit==(effect!=LightingEffect.Spectrum),"output "+effect+" layout "+layout);
+                    engine.ResetWater();
+                    Desktop.Devices[input].Add(65);
+                    engine.CaptureInput(profile,frames);
+                    Desktop.Devices[input].Clear();
+                    engine.Render(profile,frames+.016,.016);
+                    assert(engine.Waves.Count==1 && engine.Waves.At(0).Id==KeyboardLayout.All[layout].Find(65).Physical,"input mapping "+effect);
+                    assert(profile.NeedsAudio==layer.Audio,"audio demand "+effect);
+                    assert(engine.Waves.Active(profile,frames+.016)==layer.Interactive,"input animation "+effect);
+                    frames++;
                 }
             }
-            layer.Effect=LightingEffect.Static;layer.Speed=999;layer.Width=0;
+            layer.Effect=LightingEffect.Sonar;layer.Speed=999;layer.WaterFade=-1;
             layer.Mask=new[]{0};layer.Colors="#FF0000";
-            profile.Normalize();
-            assert(layer.Speed==10 && layer.Width==.1,"parameter bounds");
-            engine.Render(profile,frames/60.0,1/60.0);
-            assert(engine.Colors[0].R>0 && engine.Colors[1].R==0,"layer region mask");
+            profile.Normalize();layer.Prepare();
+            assert(layer.Speed==2 && layer.WaterFade==0,"parameter bounds");
+            assert(layer.Includes(0) && !layer.Includes(1),"layer mask");
             string file=Path.GetTempFileName();
             try {
+                File.WriteAllText(file,"{\"Layers\":[{\"Effect\":12}]}");
+                assert(LightingProfile.Read(file).Layers.Single().Effect==LightingEffect.Water,"retired JSON fallback");
                 profile.WaterFullScreen=true;
                 profile.Layers[0].WaterFade=27;
                 profile.Write(file);
                 var restored=LightingProfile.Read(file);
-                assert(restored.Layers[0].WaterFade==27 && restored.WaterFullScreen && restored.Layout==profile.Layout && restored.Layers[0].Mask.Single()==0,"lighting JSON");
+                assert(restored.Layers[0].Effect==LightingEffect.Sonar && restored.Layers[0].WaterFade==27 && restored.WaterFullScreen && restored.Layout==profile.Layout && restored.Layers[0].Mask.Single()==0,"lighting JSON");
             } finally {File.Delete(file);}
         } finally {Desktop.Devices.Remove(input);}
     }

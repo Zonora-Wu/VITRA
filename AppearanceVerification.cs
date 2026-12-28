@@ -160,8 +160,8 @@ partial class ControlCenter {
                     UpdateLayout();
                     OpenSheet("灯效参数",EffectOptions);
                     sheet.UpdateLayout();
-                    assert((int)Lighting.Layers[0].Effect==index,"effect selection "+index);
-                      if(index==(int)LightingEffect.Water) {
+                    assert((int)Lighting.Layers[0].Effect==index+LightingEngine.Offset,"effect selection "+index);
+                      if(index+LightingEngine.Offset==(int)LightingEffect.Water) {
                           var fadeControl=Elements<Slider>(sheetBody).Single(b=>
                               System.Windows.Automation.AutomationProperties.GetName(b)=="淡出强度");
                           assert(fadeControl.Value==50,"default wave fade");

@@ -148,12 +148,8 @@ class VitraBench {
         var p=new LightingProfile();
         var layer=p.Layers[0];
         var engine=new LightingEngine();
-        layer.Effect=LightingEffect.Rainbow;
-        Run("rainbow",1500,i=>{engine.Render(p,i/60.0,1.0/60);SwitchLight.Update(KeyboardLayout.All[p.Layout],engine);});
-        layer.Effect=LightingEffect.Custom;
-        layer.Keys=Enumerable.Range(0,128).Select(i=>new KeyPaint{Key=i,Color="#FFFFFF"}).ToArray();
-        layer.Mask=Enumerable.Range(0,128).ToArray();
-        Run("custom",1500,i=>engine.Render(p,i/60.0,1.0/60));
+        layer.Effect=LightingEffect.Aurora;
+        Run("light clock",1500,i=>engine.Render(p,i/60.0,1.0/60));
         var audio=new AudioProcessor(NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(48000,2));
         var data=new byte[2048*8];
         Run("stereo",500,i=>audio.Add(data,data.Length));

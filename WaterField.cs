@@ -22,23 +22,33 @@ sealed class WaterHistory {
         while(Count>0 && now-At(0).Time>=MaxLifetime){head=(head+1)%Hits.Length;Count--;}
     }
     public static double Age(LightingLayer layer,double seconds) {
-        return seconds*Math.Max(MinSpeedPercent/100.0,Math.Min(MaxSpeedPercent/100.0,layer.Speed))/Duration;
+        double duration=layer.Effect==LightingEffect.Comet?1.35:layer.Effect==LightingEffect.Frost?1.8:layer.Effect==LightingEffect.Wake?2.5:Duration;
+        switch(layer.Effect) {
+            case LightingEffect.Ember:duration=1.48;break;
+            case LightingEffect.Curtain:duration=1.24;break;
+            case LightingEffect.Impact:duration=1.65;break;
+            case LightingEffect.Domino:duration=1.8;break;
+            case LightingEffect.Fingertip:duration=1.12;break;
+            case LightingEffect.Sparks:duration=.92;break;
+            case LightingEffect.Pulse:duration=1.2;break;
+        }
+        return seconds*Math.Max(MinSpeedPercent/100.0,Math.Min(MaxSpeedPercent/100.0,layer.Speed))/duration;
     }
     public bool Active(LightingProfile profile,double now) {
         if(Count==0) return false;
         double elapsed=now-At(Count-1).Time;
         foreach(var layer in profile.Layers)
-            if(layer.Enabled && layer.Effect==LightingEffect.Water && Age(layer,elapsed)<1) return true;
+            if(layer.Visible && layer.Interactive && Age(layer,elapsed)<1) return true;
         return false;
     }
     public static bool Enabled(LightingProfile profile) {
-        foreach(var p in profile.Layers) if(p.Enabled && p.Effect==LightingEffect.Water) return true;
+        foreach(var p in profile.Layers) if(p.Visible) return true;
         return false;
     }
 }
 
 // One vector stroke per hit. Only the key centres need a light sample.
-sealed class WaterField {
+sealed partial class WaterField {
     internal static double Fade(double t,int strength=50) {
         double remaining=Math.Max(0,1-t);
         if(strength==0) return 1;
@@ -128,7 +138,7 @@ sealed class WaterField {
         if(profile.WaterFullScreen && display.HasValue) area=display.Value;
         foreach(var tint in tints) if(tint!=null && tint.Color.A!=0) tint.Color=Colors.Transparent;
         var history=engine.Waves;
-        if(area.IsEmpty || area.Width<=0 || area.Height<=0 || unit<=0 || history.Count==0 || !WaterHistory.Enabled(profile)) return;
+        if(area.IsEmpty || area.Width<=0 || area.Height<=0 || unit<=0 || !WaterHistory.Enabled(profile)) return;
         var layout=KeyboardLayout.All[profile.Layout];
         Array.Clear(known,0,known.Length);
         if(calibrated==null) {
@@ -146,15 +156,23 @@ sealed class WaterField {
         }
         Array.Clear(lights,0,lights.Length);
         int link=-1;
-        int used=0;
+        int used=0,strokes=0;
         double travel=17;
         if(profile.WaterFullScreen) {
             double diagonal=Math.Sqrt(area.Width*area.Width+area.Height*area.Height)/unit;
             travel=Math.Max(travel,diagonal*1.15);
         }
         foreach(var p in profile.Layers) {
-            if(!p.Enabled || p.Effect!=LightingEffect.Water || p.Brightness*p.Opacity<=0) continue;
+            if(!p.Visible) continue;
             p.Prepare();
+            if(p.Effect!=LightingEffect.Water) {
+                if(link<0) dc.PushClip(clip);
+                link=Math.Max(link,p.Mode);
+                if(p.Effect==LightingEffect.Aurora) DrawAurora(dc,p,area,engine.FrameTime,ref strokes);
+                else if(p.Audio) DrawMusic(dc,p,area,unit,layout,engine,ref used,ref strokes);
+                else DrawReaction(dc,p,area,unit,layout,engine,ref used,ref strokes);
+                continue;
+            }
             for(int j=0;j<history.Count;j++) {
                 var hit=history.At(j);
                 if(!known[hit.Id] || !p.Includes(hit.Id) || (!String.IsNullOrEmpty(p.Region) && layout.Keys[hit.Id].Zone!=p.Region)) continue;
@@ -174,7 +192,7 @@ sealed class WaterField {
                 double gain=p.Opacity*p.Brightness*Fade(radius/range,p.WaterFade);
                 if(gain<.0018) continue;
                 if(link<0) dc.PushClip(clip);
-                link=p.Mode;
+                link=Math.Max(link,p.Mode);
                 if(used==pool.Count) pool.Add(new Crest());
                 pool[used++].Draw(dc,center,radius,unit,ink,gain);
                 if(link==0) continue;
